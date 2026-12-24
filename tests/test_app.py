@@ -1,0 +1,207 @@
+"""The program, driven by keys and mouse, without a terminal."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import pytest
+from textual.pilot import Pilot
+from textual.widgets import Input, Static
+
+from lazylerobot.backends import lerobot as backend
+from lazylerobot.dataset.reader import Dataset
+from lazylerobot.edit import save as saving
+from lazylerobot.edit.session import EpisodeEdit
+from lazylerobot.media.terminal import ImageMode, Terminal
+from lazylerobot.tui.app import LazyLeRobot
+from lazylerobot.tui.dialogs import ConfirmDialog, MessageDialog
+from lazylerobot.tui.timeline import CurvePanel, ScrubBar
+
+Running = tuple[LazyLeRobot, Pilot[None]]
+
+
+@asynccontextmanager
+async def running(root: Path, images: ImageMode = "blocks") -> AsyncIterator[Running]:
+    app = LazyLeRobot(Dataset.open(root), Terminal(images))
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        yield app, pilot
+
+
+async def until(condition: Callable[[], bool], seconds: float = 10) -> None:
+    async with asyncio.timeout(seconds):
+        while not condition():
+            await asyncio.sleep(0.02)
+
+
+async def drag(
+    pilot: Pilot[None], widget: type[ScrubBar] | type[CurvePanel], *points: tuple[int, int]
+) -> None:
+    await pilot.mouse_down(widget, offset=points[0])
+    for point in points[1:]:
+        await pilot.hover(widget, offset=point)
+    await pilot.mouse_up(widget, offset=points[-1])
+    await pilot.pause()
+
+
+async def test_keys_move_and_cut(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("greater_than_sign", "full_stop", "comma", "right", "i")
+        assert app.frame == 11
+        assert app.edit == EpisodeEdit(start=11)
+        await pilot.press("shift+right", "o")
+        assert app.session.kept(0) == (11, 22)
+        await pilot.press("end")
+        assert app.frame == 21
+        await pilot.press("home")
+        assert app.frame == 11
+        await pilot.press("u", "u", "u")
+        assert not app.session.dirty
+
+
+async def test_episodes_deletion_and_reset(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("down", "j", "d")
+        assert app.episode == 2 and app.edit.deleted
+        await pilot.press("k")
+        assert app.episode == 1
+        await pilot.press("u")
+        assert app.episode == 2 and not app.session.dirty
+        await pilot.press("shift+right", "i", "x")
+        assert not app.session.dirty
+
+
+async def test_dragging_the_playhead(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        width = app.query_one(ScrubBar).size.width
+        await drag(pilot, ScrubBar, (0, 0), (width // 2, 0))
+        assert 18 <= app.frame <= 21
+        await drag(pilot, ScrubBar, (width // 2, 0), (width - 1, 0))
+        assert app.frame == 39
+        await drag(pilot, CurvePanel, (width // 2, 3), (0, 3))
+        assert app.frame == 0
+        assert not app.session.dirty
+
+
+async def test_dragging_both_ends_and_leaving_the_bar(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        width = app.query_one(ScrubBar).size.width
+        await drag(pilot, ScrubBar, (0, 1), (width // 8, 1), (width // 4, -9))
+        start, end = app.session.kept(0)
+        assert 9 <= start <= 11 and end == 40
+        assert app.frame == start
+        await drag(pilot, ScrubBar, (width - 1, 1), (width // 2, -5))
+        start, end = app.session.kept(0)
+        assert 19 <= end <= 22 and app.frame == end - 1
+        # An end cannot pass the other, and one drag is one step to undo.
+        await drag(pilot, ScrubBar, (app.query_one(ScrubBar).scale.column(end - 1), 1), (0, 1))
+        assert app.session.kept(0) == (start, start + 2)
+        await pilot.press("u")
+        assert app.session.kept(0) == (start, end)
+        await pilot.press("u", "u")
+        assert not app.session.dirty
+
+
+async def test_the_wheel_moves_one_frame(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot._post_mouse_events([_scroll_down()], ScrubBar, button=0)
+        assert app.frame == 1
+
+
+def _scroll_down() -> type:
+    from textual.events import MouseScrollDown
+
+    return MouseScrollDown
+
+
+async def test_playing_stops_at_the_end_of_the_kept_part(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        app.session.apply(0, EpisodeEdit(start=5, end=15))
+        await pilot.press("home", "space")
+        assert app.playing
+        await until(lambda: not app.playing)
+        assert app.frame == 14
+        await pilot.press("space")
+        await pilot.pause()
+        assert app.playing and app.frame < 14
+
+
+@pytest.mark.parametrize("images", ["blocks", "kitty"])
+async def test_pictures_are_shown(dataset: Path, images: ImageMode) -> None:
+    async with running(dataset, images) as (app, _):
+        await until(lambda: app.shown_frames > 0)
+        assert not app.video._errors
+        box = app.video.boxes["observation.images.front"]
+        line = app.video.render_line(box.y + 1).text
+        assert line.count("\U0010eeee" if images == "kitty" else "▀") >= box.columns
+
+
+async def test_a_broken_video_is_reported_in_its_place(dataset: Path) -> None:
+    broken = dataset / "videos/observation.images.wrist/chunk-000/file-000.mp4"
+    broken.write_bytes(b"no video")
+    async with running(dataset) as (app, _):
+        await until(lambda: app.shown_frames > 0)
+        assert set(app.video._errors) == {"observation.images.wrist"}
+
+
+async def test_marks_are_remembered_until_the_dataset_changes(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("d", "q")
+        await until(lambda: isinstance(app.screen, ConfirmDialog))
+        await pilot.press("y")
+    async with running(dataset) as (app, _):
+        assert app.edit.deleted
+    info = dataset / "meta/info.json"
+    info.write_text(info.read_text() + "\n")
+    async with running(dataset) as (app, _):
+        assert not app.session.dirty
+
+
+async def test_choosing_curves_and_a_task(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        assert [c.label for c in app.chosen] == ["state/left_gripper", "state/right_gripper"]
+        await pilot.press("c", "space", "enter")
+        await pilot.pause()
+        assert app.chosen[0].label == "state/shoulder"
+        await pilot.press("t")
+        await until(lambda: bool(app.screen.query(Input)))
+        app.screen.query_one(Input).value = "fold the towel"
+        await pilot.press("enter")
+        await until(lambda: app.edit.task == "fold the towel")
+
+
+async def test_without_lerobot_saving_says_what_to_install(
+    dataset: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backend, "is_available", lambda: False)
+    async with running(dataset) as (app, pilot):
+        await pilot.press("d", "ctrl+s")
+        await until(lambda: isinstance(app.screen, MessageDialog))
+        assert "lazylerobot[lerobot]" in str(app.screen.query_one(Static).render())
+
+
+@pytest.mark.skipif(not backend.is_available(), reason="needs LeRobot")
+async def test_saving_in_place(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("shift+right", "i", "down", "d", "ctrl+s")
+        await until(lambda: isinstance(app.screen, ConfirmDialog))
+        await pilot.press("y")
+        await until(lambda: isinstance(app.screen, MessageDialog), 60)
+        assert not app.session.dirty
+        assert [e.length for e in app.dataset.episodes] == [30, 30, 50]
+    assert len(list((dataset.parent / "_backup").iterdir())) == 1
+
+
+@pytest.mark.skipif(not backend.is_available(), reason="needs LeRobot")
+async def test_a_failed_save_keeps_the_marks(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("d", "w")
+        await until(lambda: bool(app.screen.query(Input)))
+        app.screen.query_one(Input).value = str(dataset)
+        await pilot.press("enter")
+        await until(lambda: isinstance(app.screen, MessageDialog), 60)
+        assert app.edit.deleted
+    assert saving.Dataset.open(dataset).total_frames == 180
