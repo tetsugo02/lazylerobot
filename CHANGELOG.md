@@ -6,6 +6,19 @@ with [git-cliff](https://git-cliff.org); do not edit it by hand.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.1) - 2026-12-24
+
+### Bug Fixes
+
+- **saving**: do not take noise in a still picture for a shifted video ([`5122271`](https://github.com/tetsugo02/lazylerobot/commit/512227133695d1a1b61dc4428fb88f0047b7b076))
+- **saving**: change tasks when other episodes have none ([`5946e55`](https://github.com/tetsugo02/lazylerobot/commit/5946e55f5efbd17a228944ee41efb1024d6b80c7))
+- **saving**: edit datasets that lack the description of their episodes, such as lerobot/libero ([`ad4eaf6`](https://github.com/tetsugo02/lazylerobot/commit/ad4eaf68d17cf987df99bffa99a94cebd46d3dde))
+- **saving**: trim datasets with boolean features, such as next.done ([`569d843`](https://github.com/tetsugo02/lazylerobot/commit/569d84300405405ed5264a0914024e19ad9ea37e))
+
+### Tests & Tuning
+
+- view, edit, split and merge datasets of the LeRobot team ([`dfc3c12`](https://github.com/tetsugo02/lazylerobot/commit/dfc3c12458c3c98ba30646b02ef986c2d1bce8ca))
+
 ## [0.2.0](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.0) - 2026-12-24
 
 ### Breaking Changes
