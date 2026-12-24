@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -15,7 +16,13 @@ def _private_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
 
 
-@pytest.fixture(scope="session", params=[1, 3], ids=["file-per-episode", "shared-files"])
+LAYOUTS = {"shared-files": 3, "file-per-episode": 1}
+"""How many episodes share a file. LAZYLEROBOT_QUICK is for a first look: only one of them."""
+if os.environ.get("LAZYLEROBOT_QUICK"):
+    del LAYOUTS["file-per-episode"]
+
+
+@pytest.fixture(scope="session", params=LAYOUTS.values(), ids=LAYOUTS.keys())
 def original(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
     return make_original(tmp_path_factory, request.param)
 
