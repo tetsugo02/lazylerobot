@@ -17,16 +17,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the release notes are made from the commits
       - uses: astral-sh/setup-uv@v10.3.2
       - name: Compare the tag, the version and the changelog
         run: |
           version=$(uv version --short)
           test "$GITHUB_REF_NAME" = "v$version" \
             || { echo "::error::the tag is $GITHUB_REF_NAME, the version $version"; exit 1; }
-          awk -v heading="## $version " \
-            'index($0, heading) == 1 {found = 1; next} /^## / {found = 0} found' \
-            CHANGELOG.md > notes.md
-          grep -q . notes.md || { echo "::error::nothing in CHANGELOG.md for $version"; exit 1; }
+          grep -qF "## [$version]" CHANGELOG.md \
+            || { echo "::error::CHANGELOG.md has no $version: see CONTRIBUTE.md"; exit 1; }
+      - name: Write the release notes
+        run: uvx git-cliff@2.14.2 --current --strip all -o notes.md
       - run: uv sync --locked --extra lerobot --group cpu
       - run: uv run --no-sync pytest -n auto
       - run: uv build --no-sources

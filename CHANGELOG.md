@@ -1,11 +1,38 @@
 # Changelog
 
-## 0.1.0 - 2026-12-25
+All notable changes to this project are listed here. This file is made from the commit messages
+with [git-cliff](https://git-cliff.org); do not edit it by hand.
 
-The first release.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- View LeRobot v3.0 datasets in the terminal: all cameras, joint curves, playback.
-- Trim and delete episodes and change their task, with undo.
-- Save in place (with a backup) or under a new name; the result is checked against the
-  original before it is put in place.
-- Documentation in English, Japanese and Simplified Chinese.
+## [0.1.0](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.1.0) - 2026-12-24
+
+### Features
+
+- add the terminal UI with a draggable scrub bar ([`45e895c`](https://github.com/tetsugo02/lazylerobot/commit/45e895c6a46950cd54f076c08c2cbe09cb191d22))
+- decode video and draw it with the Kitty graphics protocol ([`317a1c6`](https://github.com/tetsugo02/lazylerobot/commit/317a1c680c47eed346c2085010d3a32a73b37e81))
+- read, trim and save LeRobot v3.0 datasets ([`2a9c995`](https://github.com/tetsugo02/lazylerobot/commit/2a9c995db096ebbaed962a1eaffae9af36464442))
+
+### Bug Fixes
+
+- do not use calls that newer PyAV versions will drop ([`e89e9b9`](https://github.com/tetsugo02/lazylerobot/commit/e89e9b9cb6552bf35b99a0ed6c6695806dd8dafd))
+- keep moving pictures sharp and stop block mode from crashing ([`e0c8ef3`](https://github.com/tetsugo02/lazylerobot/commit/e0c8ef3adf765291846a7d71ac094bcad3b47c1f))
+
+### Documentation
+
+- rework the README, translate it, and add a contribution guide ([`ec9e5fe`](https://github.com/tetsugo02/lazylerobot/commit/ec9e5fea2d70607f3581b794cbddf7054ea4c468))
+- add a documentation site in English, Japanese and Chinese ([`828b512`](https://github.com/tetsugo02/lazylerobot/commit/828b512af82284b6bcd976cfec49bde4b6235eee))
+- add README, demo, changelog and CI ([`7c86fce`](https://github.com/tetsugo02/lazylerobot/commit/7c86fce9da2fe7933a6c1b7a4007acf439918f53))
+
+### Tests & Tuning
+
+- do not depend on how fast the machine plays ([`6e91705`](https://github.com/tetsugo02/lazylerobot/commit/6e91705e5320365b69b05516cf8afe67dfdbe4f4))
+
+### CI & Maintenance
+
+- release to PyPI with trusted publishing ([`8c2f4f0`](https://github.com/tetsugo02/lazylerobot/commit/8c2f4f039b2895959e4eed0ca714a3e68a74ec27))
+- test on Python 3.12 to 3.14 and publish a badge for each ([`9f623e7`](https://github.com/tetsugo02/lazylerobot/commit/9f623e76935af65e2e50ce9ecf94813a0b1c362b))
+- link the repository from the package metadata ([`8d9faf2`](https://github.com/tetsugo02/lazylerobot/commit/8d9faf2320eb402ac05fcba91cc1e8cce22a0cfc))
+
+
