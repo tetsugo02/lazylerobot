@@ -1,108 +1,105 @@
-# lazylerobot
+<p align="center">
+  <img src="docs/shared/images/icon.svg" width="128" alt="lazylerobot: a sleepy white robot head on yellow">
+</p>
 
-View and edit [LeRobot](https://github.com/huggingface/lerobot) datasets in your terminal.
-Watch every camera next to the joint curves, drag the ends of an episode to trim it, delete
-the takes that went wrong, and save. No browser, no server, no port forwarding: it works the
-same on your own machine and over SSH.
+<h1 align="center">lazylerobot</h1>
 
-![lazylerobot showing two cameras, joint curves and the scrub bar](docs/demo.gif)
+<p align="center">
+  View and trim <a href="https://github.com/huggingface/lerobot">LeRobot</a> datasets in your terminal.
+</p>
 
-*This is an independent project. It is not affiliated with Hugging Face or the LeRobot team.*
+<p align="center">
+  <b>English</b> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a>
+  · Docs: <a href="https://tetsugo02.github.io/lazylerobot/en/">English</a> | <a href="https://tetsugo02.github.io/lazylerobot/ja/">日本語</a> | <a href="https://tetsugo02.github.io/lazylerobot/zh/">简体中文</a>
+</p>
 
-[日本語の説明](#日本語)
+<p align="center">
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/docs.yml"><img src="https://github.com/tetsugo02/lazylerobot/actions/workflows/docs.yml/badge.svg?branch=main" alt="Documentation"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.12.json" alt="Python 3.12"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.13.json" alt="Python 3.13"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.14.json" alt="Python 3.14"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
+</p>
 
-## Install
+![Scrubbing through an episode, dragging both ends to trim it, and marking another for deletion](docs/shared/images/demo.gif)
 
-It is not on PyPI yet. From a checkout, with [uv](https://docs.astral.sh/uv/):
+Watch every camera next to the joint curves, drag the ends of an episode to trim it, delete the
+takes that went wrong, and save. There is no browser, no server and no port to forward: it works
+the same on your own machine and over SSH.
+
+> [!NOTE]
+> This is an independent project. It is not affiliated with Hugging Face or the LeRobot team.
+
+## Features
+
+- **See what you cut.** All cameras play in step with the joint curves, as sharp pictures in
+  Ghostty and Kitty and as coloured blocks elsewhere.
+- **Trim with the mouse.** Drag the ends of the bar, or press `i` and `o`. No video is encoded
+  again, so trimming is quick and loses nothing.
+- **Delete, rename, undo.** Mark episodes for deletion, change their task, and take back any step.
+- **Safe to save.** The result is loaded with LeRobot and compared with the original before it is
+  put in place, and the original is kept as a backup.
+- **Made for SSH.** Pictures are compressed, and adapt to the speed of the connection.
+
+## Quick start
+
+You need Linux or macOS, and [uv](https://docs.astral.sh/uv/), which gets Python 3.12 or newer for
+you if it is missing. Try it on a small synthetic dataset, without installing anything:
 
 ```bash
-uv sync                     # viewing and marking edits
-uv sync --extra lerobot     # saving too (installs LeRobot and PyTorch)
-
-uv run lazylerobot --demo            # try it on a small synthetic dataset
-uv run lazylerobot path/to/dataset   # the directory that holds meta/
+uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
 ```
 
-Python 3.12 or newer, on Linux or macOS. Datasets must have the v3.0 format.
+Install it, with what saving needs (LeRobot and PyTorch, which are large):
 
-## Terminals
+```bash
+uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+lazylerobot path/to/dataset
+```
 
-| Terminal | Pictures |
-|---|---|
-| [Ghostty](https://ghostty.org), [Kitty](https://sw.kovidgoyal.net/kitty/) | sharp |
-| others with 24-bit colour | coloured blocks |
+`path/to/dataset` is the directory that holds `meta/`. The dataset has to be in the v3.0 format.
+Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 
-Run it on the machine that has the dataset. Over SSH the pictures are compressed, and moving
-ones get a lower resolution when the connection is slow; they turn sharp when you stop.
-
-- `--images blocks` or `--images kitty` overrides the choice.
-- In tmux, sharp pictures need `set -g allow-passthrough on`, and the mouse needs
-  `set -g mouse on`.
-
-## Use
+## Keys
 
 | Key | |
 |---|---|
 | `space` | play / pause |
 | `,` `.` or `←` `→` | one frame; ten with `shift` |
-| `home` `end` | ends of the kept part |
-| `↑` `↓` or `k` `j` | other episode |
-| `i` / `o` | trim everything before / after this frame |
-| `x` | undo the trimming of this episode |
-| `d` | mark the episode for deletion |
-| `t` | change the task |
+| `↑` `↓` or `k` `j` | previous / next episode |
+| `i` / `o` / `x` | trim everything before / after this frame / undo the trimming |
+| `d` / `t` | mark for deletion / change the task |
 | `c` | choose the curves (`a`: all or none) |
 | `u` | undo |
 | `ctrl+s` / `w` | save / save as |
-| `?` `q` | help, quit |
+| `?` / `q` | help / quit |
 
-With the mouse, drag anywhere on the curves or on the upper line of the bar to move through
-the episode. Drag a yellow end of the lower line to trim the start or the end. The wheel moves
-one frame.
+With the mouse, drag on the curves or on the upper line of the bar to move through the episode,
+and drag a yellow end of the lower line to trim.
 
 ## What saving does
 
-Nothing is written until you save; marks are remembered when you quit.
+Nothing is written to the dataset until you save. The edited dataset is then built next to its
+destination: LeRobot's own functions delete episodes and change tasks, and trimming narrows the
+part of the video file an episode refers to. *Save* moves the original to `_backup/` beside it;
+*save as* leaves it alone. If anything fails, the original stays as it was.
 
-1. The edited dataset is built next to its destination. LeRobot's own `delete_episodes` and
-   `modify_tasks` do the deleting and the tasks. Trimming is done here: it drops rows and
-   narrows the episode's window in the video file, so no video is encoded again.
-2. The result is loaded with LeRobot, and the first and last frame of every episode are
-   compared with the original.
-3. Only then is it put in place. *Save* moves the original to `_backup/` beside it; *save as*
-   leaves the original alone. If anything fails, the original stays as it was.
+Deleting episodes renumbers those after them.
+[More about saving](https://tetsugo02.github.io/lazylerobot/en/saving/)
 
-Good to know:
+## Contributing
 
-- Deleting episodes renumbers those after them.
-- When several episodes share a video file and some are deleted, LeRobot may encode that file
-  again.
-- The picture statistics of a trimmed episode are kept, not computed again.
-- Files that are not part of the LeRobot format are listed after saving if they were left out.
-  Those of [roboloom](src/lazylerobot/plugins/roboloom.py) are carried over; a recorder of your
-  own can be supported with a small [plugin](src/lazylerobot/plugins/base.py).
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTE.md](CONTRIBUTE.md).
 
-## Develop
+## Thanks
 
-```bash
-uv sync --extra lerobot --group cpu
-uv run --no-sync pytest -n auto
-uv run --no-sync mypy
-uv run --no-sync ruff check
-```
-
-## 日本語
-
-LeRobot の dataset（v3.0）を，端末の中で映像と関節の波形を見ながら編集するツールです．
-ブラウザもサーバーも使わず，手元でも SSH 先でも同じように動きます．
-
-- **見る**：全カメラの同期再生，関節の波形，マウスでドラッグできるバー
-- **編集**：前後の切り落とし（動画は再エンコードしません），episode の削除，task の変更，取り消し
-- **保存**：LeRobot で読み直して元と照合してから確定します．上書き保存では，元を `_backup/` に残します
-
-Ghostty と Kitty では映像がくっきり表示され，それ以外では色つきのブロックで表示されます．
-保存には LeRobot が必要です（`uv sync --extra lerobot`）．
+[LeRobot](https://github.com/huggingface/lerobot) for the format and the editing functions,
+[Textual](https://github.com/Textualize/textual) for the interface,
+[PyAV](https://github.com/PyAV-Org/PyAV) for the video, and
+[pixcell](https://github.com/visionik/pixcell) for showing how to draw pictures with Kitty's
+Unicode placeholders.
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)

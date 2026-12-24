@@ -1,0 +1,89 @@
+<p align="center">
+  <img src="docs/shared/images/icon.svg" width="128" alt="lazylerobot：黄色い背景に，眠そうな白い robot の頭">
+</p>
+
+<h1 align="center">lazylerobot</h1>
+
+<p align="center">
+  <a href="https://github.com/huggingface/lerobot">LeRobot</a> の dataset を，terminal の中で見て trim する tool です．
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> | <b>日本語</b> | <a href="README.zh-CN.md">简体中文</a>
+  · Docs: <a href="https://tetsugo02.github.io/lazylerobot/en/">English</a> | <a href="https://tetsugo02.github.io/lazylerobot/ja/">日本語</a> | <a href="https://tetsugo02.github.io/lazylerobot/zh/">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/docs.yml"><img src="https://github.com/tetsugo02/lazylerobot/actions/workflows/docs.yml/badge.svg?branch=main" alt="Documentation"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.12.json" alt="Python 3.12"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.13.json" alt="Python 3.13"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.14.json" alt="Python 3.14"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
+</p>
+
+![episode の中を移動し，両端を drag して trim し，別の episode に削除の印を付ける様子](docs/shared/images/demo.gif)
+
+すべての camera の映像を関節の curve と並べて再生し，episode の両端を drag して trim し，失敗した episode を消して保存できます．browser も server も port の転送も要りません．手元の PC でも SSH 先でも，同じように動きます．
+
+> [!NOTE]
+> 独立した project です．Hugging Face や LeRobot の team の公式 tool ではありません．
+
+## 特徴
+
+- **見ながら切れる**：すべての camera が関節の curve と同期して動きます．Ghostty と Kitty ではくっきりした映像，それ以外では色つきの block で表示します．
+- **mouse で trim**：バーの端を drag するか，`i` と `o` を押します．動画を encode し直さないので，速く，画質も落ちません．
+- **削除，task の変更，取り消し**：episode に削除の印を付けたり，task を変えたりできます．どの操作も1つずつ取り消せます．
+- **安心して保存できる**：結果を LeRobot で読み込み，元の dataset と比べてから確定します．元の dataset は backup として残ります．
+- **SSH で快適**：映像を圧縮して送り，回線の速さに合わせて調整します．
+
+## Quick start
+
+Linux か macOS と，[uv](https://docs.astral.sh/uv/) が必要です．Python 3.12 以上がなければ，uv が用意します．まずは何も install せずに，小さな合成 dataset で試せます．
+
+```bash
+uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+```
+
+保存に必要なもの（LeRobot と PyTorch．大きめです）も含めて install します．
+
+```bash
+uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+lazylerobot path/to/dataset
+```
+
+`path/to/dataset` には，`meta/` が入っている directory を指定します．dataset は v3.0 形式に限ります．見ることと，編集の印を付けることだけなら，`[lerobot]` は要りません．
+
+## キー操作
+
+| キー | 動作 |
+|---|---|
+| `space` | 再生 / 一時停止 |
+| `,` `.` または `←` `→` | 1 frame 移動（`shift` と一緒に押すと 10 frame） |
+| `↑` `↓` または `k` `j` | 前 / 次の episode |
+| `i` / `o` / `x` | 今の frame より前を切る / 後ろを切る / trim をやめる |
+| `d` / `t` | 削除の印 / task の変更 |
+| `c` | 表示する curve を選ぶ（`a`：全部 / なし） |
+| `u` | 取り消し |
+| `ctrl+s` / `w` | 保存 / 名前を付けて保存 |
+| `?` / `q` | help / 終了 |
+
+mouse では，curve かバーの上の段を drag すると episode の中を移動し，下の段の黄色い端を drag すると trim します．
+
+## 保存のしくみ
+
+保存するまで，dataset には何も書き込みません．保存すると，編集後の dataset を保存先の隣に作ります．episode の削除と task の変更は LeRobot 自身の関数が行い，trim は，episode が指す動画の範囲を狭めます．「保存」では元の dataset を隣の `_backup/` に移し，「名前を付けて保存」では元の dataset に触れません．途中で失敗しても，元の dataset はそのまま残ります．
+
+episode を削除すると，それより後ろの episode の番号が詰まります．[保存について詳しく](https://tetsugo02.github.io/lazylerobot/ja/saving/)
+
+## 開発に参加する
+
+不具合の報告，提案，pull request を歓迎します．[CONTRIBUTE.md](CONTRIBUTE.md)（英語）を見てください．
+
+## 謝辞
+
+dataset の形式と編集の関数は [LeRobot](https://github.com/huggingface/lerobot)，画面は [Textual](https://github.com/Textualize/textual)，動画は [PyAV](https://github.com/PyAV-Org/PyAV) を使っています．Kitty の Unicode placeholder で画像を描く方法は [pixcell](https://github.com/visionik/pixcell) に学びました．
+
+## License
+
+[Apache-2.0](LICENSE)

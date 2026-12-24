@@ -1,0 +1,95 @@
+# Contributing to lazylerobot
+
+Thank you for helping. Bug reports, ideas, translations and code are all welcome.
+
+## Report a bug
+
+Open an [issue](https://github.com/tetsugo02/lazylerobot/issues) with
+
+- what you did, what you expected and what happened;
+- the output of `lazylerobot --version`;
+- your terminal and its version, whether you use SSH or tmux, and whether `--images blocks`
+  changes anything;
+- for a problem with saving, the message and the end of
+  `~/.local/state/lazylerobot/save.log`.
+
+If you can, show the problem with `lazylerobot --demo`. Please do not attach a dataset you are
+not free to share.
+
+## Set up
+
+You need [uv](https://docs.astral.sh/uv/) and Git. It takes care of Python and the dependencies.
+
+```bash
+git clone https://github.com/tetsugo02/lazylerobot.git
+cd lazylerobot
+uv sync --extra lerobot --group cpu    # with LeRobot and a CPU build of PyTorch
+uv run --no-sync lazylerobot --demo
+```
+
+`uv sync` alone leaves LeRobot out. Everything but saving works, and the tests that need LeRobot
+are skipped.
+
+## Check your change
+
+```bash
+uv run --no-sync ruff format
+uv run --no-sync ruff check
+uv run --no-sync mypy
+uv run --no-sync pytest -n auto
+```
+
+GitHub Actions checks the same on Python 3.12, 3.13 and 3.14. It also runs the tests without
+LeRobot, and on macOS.
+
+The tests drive the program without a terminal. They cannot tell whether a picture looks right,
+so for changes to what is drawn, also look at it in Ghostty or Kitty, and with `--images blocks`.
+
+## Where things are
+
+| Path in `src/lazylerobot/` | |
+|---|---|
+| `dataset/` | reads the v3.0 format, without LeRobot |
+| `edit/` | staged edits and undo, trimming, saving and checking |
+| `backends/` | the only place that calls LeRobot |
+| `media/` | decodes video, talks to the terminal |
+| `tui/` | the screen, built with Textual |
+| `plugins/` | keep the files of a recorder in step with an edited dataset |
+| `demo.py` | the synthetic dataset for `--demo` and the tests |
+
+Some rules keep it that way:
+
+- **Never write to the source dataset.** Build the result elsewhere, check it, then put it in
+  place. A failure at any point leaves the original as it was, and a test proves it.
+- **Viewing must work without LeRobot and PyTorch.** Import them only in `backends/`, inside
+  functions.
+- **Type hints everywhere.** `mypy` runs in strict mode.
+- **No real recordings in the repository.** Use `demo.py` for tests and pictures.
+
+## Documentation
+
+The documentation is built with [Zensical](https://zensical.org) in English, Japanese and
+Simplified Chinese.
+
+```bash
+uv run --only-group docs python scripts/docs.py build      # what CI checks
+uv run --only-group docs python scripts/docs.py watch en   # one language, live reload
+```
+
+Pages are in `docs/en/`, `docs/ja/` and `docs/zh/`, under the same names; pictures are in
+`docs/shared/images/`. Change all three languages together, and the three READMEs too when they
+are affected. If you do not know one of the languages, say so in the pull request, and someone
+will help.
+
+These commands add Zensical to `.venv` and leave the rest as it is.
+
+## Send a pull request
+
+1. For anything larger than a small fix, open an issue first, so that we can agree on the
+   direction.
+2. Keep a pull request to one topic. Add a test that fails without your change.
+3. Write commit messages in English, as
+   [Conventional Commits](https://www.conventionalcommits.org): `feat: …`, `fix: …`, `docs: …`.
+4. Add a line to `CHANGELOG.md` for changes that users will notice.
+
+Contributions are made under the [Apache-2.0](LICENSE) license of the project.
