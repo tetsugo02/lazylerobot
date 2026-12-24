@@ -108,6 +108,17 @@ class EditSession:
         self._store()
         return True
 
+    def apply_many(self, edits: Mapping[int, EpisodeEdit]) -> int:
+        """Stage several edits as one undoable step; returns how many changed something."""
+        previous = {episode: self.get(episode) for episode in edits}
+        for episode, edit in edits.items():
+            self._put(episode, edit)
+        changed = {e: before for e, before in previous.items() if self.get(e) != before}
+        if changed:
+            self._undo.append(changed)
+            self._store()
+        return len(changed)
+
     def preview(self, episode: int, edit: EpisodeEdit) -> None:
         """Show an edit while it is being dragged, without an undo step."""
         self._put(episode, edit)

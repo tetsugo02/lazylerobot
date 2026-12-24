@@ -40,6 +40,7 @@ from lazylerobot.tui.dialogs import (
 from lazylerobot.tui.timeline import Curve, CurvePanel, ScrubBar, TimelineWidget
 from lazylerobot.tui.tools import (
     DIALOGS,
+    TasksDialog,
     ToolMenu,
     UploadDialog,
     describe,
@@ -54,7 +55,7 @@ space          play / pause       i  o     trim before / after here
 shift ← →      ten frames         d        mark for deletion
 home end       ends of the kept part    t        change the task
 ↑ ↓   k j      other episode      u        undo
-c              choose curves
+c              choose curves      T        change the task of many episodes
 ctrl+s  w      save, save as      m        merge, split and other tools
 
 Drag with the mouse
@@ -107,6 +108,7 @@ class LazyLeRobot(App[None]):
         Binding("x", "keep_all", "Untrim"),
         Binding("d", "delete", "Delete"),
         Binding("t", "task", "Task"),
+        Binding("T", "tasks", "Tasks", show=False),
         Binding("c", "channels", "Curves"),
         Binding("u", "undo", "Undo"),
         Binding("ctrl+s", "save", "Save"),
@@ -635,6 +637,23 @@ class LazyLeRobot(App[None]):
             order = await self.push_screen_wait(dialog)
             if order is not None:
                 self._save(order.target, order.operation)
+
+    @work
+    async def action_tasks(self) -> None:
+        current = self.edit.task or self.dataset.episodes[self.episode].task
+        tasks = {e.index: self.session.get(e.index).task or e.task for e in self.dataset.episodes}
+        same = [index for index, task in tasks.items() if task == current]
+        change = await self.push_screen_wait(TasksDialog(current, len(same), len(tasks)))
+        if change is None:
+            return
+        edits = {}
+        for index in tasks if change.everywhere else same:
+            recorded = self.dataset.episodes[index].task
+            task = None if change.task == recorded else change.task
+            edits[index] = replace(self.session.get(index), task=task)
+        count = self.session.apply_many(edits)
+        self._refresh_lines(edits)
+        self.notify(f"{count} episodes changed; u takes it back")
 
     def _refresh_lines(self, episodes: Iterable[int]) -> None:
         for index in episodes:
