@@ -158,14 +158,22 @@ def _as_stored(value: Any, kind: pa.DataType) -> Any:
     return int(value) if pa.types.is_integer(kind) else value
 
 
-def name_episode_tasks(root: Path, tasks: Mapping[int, str]) -> None:
-    """Write down the task of each episode where that is missing. LeRobot cannot delete
-    episodes or change tasks without it."""
+def complete_episodes(root: Path, tasks: Mapping[int, str]) -> None:
+    """Add what LeRobot needs to know of each episode, where it is missing: the task, and the
+    file that describes the episode."""
     for path in sorted((root / EPISODES_DIR).glob("*/*.parquet")):
         table = pq.read_table(path)
-        if "tasks" not in table.schema.names:
-            values = [[tasks[index]] for index in table.column("episode_index").to_pylist()]
-            table = table.append_column("tasks", pa.array(values, pa.list_(pa.string())))
+        episodes = table.column("episode_index").to_pylist()
+        chunk, file = (int(part.stem.rsplit("-", 1)[1]) for part in (path.parent, path))
+        columns = {
+            "tasks": pa.array([[tasks[index]] for index in episodes], pa.list_(pa.string())),
+            "meta/episodes/chunk_index": pa.array([chunk] * len(episodes), pa.int64()),
+            "meta/episodes/file_index": pa.array([file] * len(episodes), pa.int64()),
+        }
+        missing = [name for name in columns if name not in table.schema.names]
+        for name in missing:
+            table = table.append_column(name, columns[name])
+        if missing:
             _replace(path, lambda new, table=table: pq.write_table(table, new))  # type: ignore[misc]
 
 
