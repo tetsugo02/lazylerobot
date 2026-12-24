@@ -74,6 +74,20 @@ jobs:
       - run: uv sync --locked
       - run: uv run --no-sync pytest -n auto
 
+  official:
+    name: Datasets from the Hub
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra lerobot --group cpu
+      - run: uv run --no-sync pytest -n auto tests/test_official.py
+        env:
+          LAZYLEROBOT_ONLINE: "1"
+
   macos:
     name: macOS
     runs-on: macos-latest

@@ -40,7 +40,8 @@ uv run --no-sync pytest -n auto
 ```
 
 GitHub Actions checks the same on Python 3.12, 3.13 and 3.14. It also runs the tests without
-LeRobot, and on macOS.
+LeRobot, on macOS, and with some small datasets of the LeRobot team. To run those yourself, which
+downloads about 100 MB: `LAZYLEROBOT_ONLINE=1 uv run --no-sync pytest tests/test_official.py`.
 
 The tests drive the program without a terminal. They cannot tell whether a picture looks right,
 so for changes to what is drawn, also look at it in Ghostty or Kitty, and with `--images blocks`.
