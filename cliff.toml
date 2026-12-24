@@ -44,6 +44,7 @@ filter_unconventional = false
 split_commits = false
 commit_parsers = [
   { message = "^chore\\(release\\):", skip = true },
+  { message = "^(build|ci)\\(deps", skip = true },
   { message = "^Merge pull request", skip = true },
   { message = "^feat", group = "<!-- 0 -->Features" },
   { message = "^fix", group = "<!-- 1 -->Bug Fixes" },

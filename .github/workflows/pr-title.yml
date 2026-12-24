@@ -1,0 +1,26 @@
+name: Pull request title
+
+# Pull requests are squashed: the title becomes the commit message, and a line of the changelog.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: Title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check that it follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|perf|refactor|docs|test|build|ci|chore|revert'
+          if ! grep -qE "^($types)(\([^()]+\))?!?: [^ ]" <<< "$TITLE"; then
+            echo "::error::The title has to look like 'feat: split datasets' or 'fix(tui): …'." \
+              "The types are ${types//|/, }."
+            exit 1
+          fi

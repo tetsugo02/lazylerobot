@@ -3,14 +3,18 @@ name: Tests
 on:
   push:
     branches: [main]
-    paths-ignore: &documentation
+    paths-ignore:
       - "**.md"
       - "docs/**"
       - "scripts/docs.py"
       - "zensical.*.yml"
+      - "cliff.toml"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/dependabot.yml"
       - ".github/workflows/docs.yml"
-  pull_request:
-    paths-ignore: *documentation
+      - ".github/workflows/pr-title.yml"
+      - ".github/workflows/release.yml"
+  pull_request: # always: a merge needs a result, but "changes" skips what is not affected
   workflow_dispatch:
 
 permissions:
@@ -21,8 +25,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - id: files
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.number }}/files
+        run: |
+          # What the tests do not depend on. Any other file makes them run.
+          other='\.md$|^docs/|^zensical\.|^scripts/docs\.py$|^(LICENSE|NOTICE|cliff\.toml|\.gitignore)$'
+          other+='|^\.github/(ISSUE_TEMPLATE/|dependabot\.yml$|workflows/(docs|pr-title|release)\.yml$)'
+          files=$(gh api --paginate "$FILES" --jq '.[] | .filename, (.previous_filename // empty)')
+          echo "$files"
+          if grep -qvE "$other" <<< "$files"; then needed=true; else needed=false; fi
+          echo "code=$needed" >> "$GITHUB_OUTPUT"
+
   python:
     name: Python ${{ matrix.python }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -64,6 +93,8 @@ jobs:
 
   viewer:
     name: Without LeRobot
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -90,6 +121,8 @@ jobs:
 
   macos:
     name: macOS
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -99,6 +132,23 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --extra lerobot --group cpu
       - run: uv run --no-sync pytest -n auto
+
+  status:
+    name: Tests status
+    # The one check that the rules of the main branch ask for, whatever the versions above are.
+    needs: [changes, python, viewer, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All of them have to pass, unless nothing they test has changed
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.python.result }} ${{ needs.viewer.result }} ${{ needs.macos.result }}
+        run: |
+          echo "code changed: ${CODE:-unknown}; $RESULTS"
+          if [ "$CODE" = false ]; then expected=skipped; else expected=success; fi
+          for result in $RESULTS; do test "$result" = "$expected"; done
 
   badges:
     name: Publish the badges
