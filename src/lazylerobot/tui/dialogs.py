@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from pathlib import Path
+import time
+from collections.abc import Callable, Iterable, Sequence
 from typing import ClassVar
 
 from textual.app import ComposeResult
@@ -19,10 +19,14 @@ STYLE = """
 {name} {{ align: center middle; background: transparent; }}
 {name} > Vertical {{
     width: 76; max-width: 95%; height: auto; max-height: 90%;
-    padding: 1 2; background: $surface; border: round $accent;
+    padding: 1 2; background: $surface; border: round $accent; overflow-y: auto;
 }}
 {name} Static {{ height: auto; }}
 {name} OptionList, {name} SelectionList {{ height: auto; max-height: 16; margin-top: 1; }}
+{name} .selection-list--button {{ color: $panel; background: $panel; }}
+{name} .selection-list--button-highlighted {{ color: $panel; background: $panel; }}
+{name} Checkbox > .toggle--button {{ color: $panel; background: $panel; }}
+{name} Checkbox.-on > .toggle--button {{ color: $text-success; }}
 {name} Input {{ margin-top: 1; }}
 {name} Horizontal {{ height: auto; margin-top: 1; align-horizontal: right; }}
 {name} Button {{ margin-left: 2; }}
@@ -139,18 +143,39 @@ class MessageDialog(ModalScreen[None]):
 
 
 class ProgressDialog(ModalScreen[None]):
-    """Shown while saving; it cannot be closed by hand."""
+    """Shown while something runs, with the seconds each step has taken."""
 
     DEFAULT_CSS = STYLE.format(name="ProgressDialog")
+    BINDINGS: ClassVar[list[BindingType]] = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, target: Path) -> None:
+    def __init__(self, title: str, cancel: Callable[[], bool]) -> None:
         super().__init__()
-        self._lines = [f"Saving to {target}", ""]
+        self._title, self._cancel = title, cancel
+        self._steps: list[tuple[str, float]] = []
+        self._note = "esc: cancel"
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Static("\n".join(self._lines), markup=False)
+            yield Static(self._text(), markup=False)
 
-    def add(self, line: str) -> None:
-        self._lines.append(f"• {line}")
-        self.query_one(Static).update("\n".join(self._lines))
+    def on_mount(self) -> None:
+        self.set_interval(1.0, self._show)
+
+    def _text(self) -> str:
+        lines = [self._title, ""]
+        ends = [*(began for _, began in self._steps[1:]), time.monotonic()]
+        for (step, began), end in zip(self._steps, ends, strict=False):
+            lines.append(f"• {step}  {end - began:.0f}s")
+        return "\n".join([*lines, "", self._note])
+
+    def _show(self) -> None:
+        for shown in self.query(Static):  # there is none before the dialog is on screen
+            shown.update(self._text())
+
+    def add(self, step: str) -> None:
+        self._steps.append((step, time.monotonic()))
+        self._show()
+
+    def action_cancel(self) -> None:
+        self._note = "cancelling ..." if self._cancel() else "too late to cancel: finishing"
+        self._show()

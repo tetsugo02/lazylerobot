@@ -1,53 +1,67 @@
-"""Save staged edits as a new dataset, check it, and only then put it in place.
+"""Make a new dataset from an old one, check it, and only then put it in place.
 
-The source is never written to. Saving runs in its own process (``python -m
-lazylerobot.edit.save``): it imports torch, and what LeRobot and FFmpeg print would
-otherwise land on the screen of the TUI. Progress is reported as JSON lines.
+The source is never written to.
 """
 
 from __future__ import annotations
 
-import filecmp
-import json
 import os
 import shutil
-import subprocess
-import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator, Mapping
+import uuid
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 from lazylerobot.backends import lerobot as backend
 from lazylerobot.dataset.reader import Dataset
+from lazylerobot.edit import operations as ops
 from lazylerobot.edit.session import EpisodeEdit, edits_from_json, edits_to_json
-from lazylerobot.edit.trim import trim_dataset
+from lazylerobot.edit.trim import name_episode_tasks, trim_dataset
+from lazylerobot.edit.verify import CheckFailed, verify
+from lazylerobot.edit.worker import Cancelled, SaveError, Task
 from lazylerobot.plugins import PLUGINS, KeptEpisode
+
+__all__ = ["Cancelled", "SaveError", "SaveResult", "SaveTask", "save"]
 
 Report = Callable[[str], None]
 
 SCRATCH = ("images", "roboloom_spool", ".cache")
 """Leftovers of recording at the top of a dataset, which are not part of it."""
 
-MAX_REENCODED_DIFFERENCE = 0.1
-"""Mean absolute difference (of 1.0) tolerated for a frame that LeRobot re-encoded."""
 
+@dataclass(frozen=True)
+class Part:
+    """One dataset that was made. A split makes several."""
 
-class SaveError(Exception):
-    """Nothing was changed; the message says why."""
+    path: Path
+    episodes: int
+    frames: int
 
 
 @dataclass(frozen=True)
 class SaveResult:
     path: Path
+    """The new dataset, or the directory that holds the parts of a split."""
     backup: Path | None
-    episodes: int
-    frames: int
+    parts: tuple[Part, ...]
     not_carried_over: list[str] = field(default_factory=list)
+
+    @property
+    def episodes(self) -> int:
+        return sum(part.episodes for part in self.parts)
+
+    @property
+    def frames(self) -> int:
+        return sum(part.frames for part in self.parts)
+
+
+@dataclass(frozen=True)
+class _Output:
+    built: Path
+    kept: list[KeptEpisode]
 
 
 def plan(dataset: Dataset, edits: Mapping[int, EpisodeEdit]) -> list[KeptEpisode]:
@@ -58,10 +72,9 @@ def plan(dataset: Dataset, edits: Mapping[int, EpisodeEdit]) -> list[KeptEpisode
             continue
         start, end = edit.kept(episode.length)
         changed = edit.task if edit.task is not None and edit.task != episode.task else None
+        trimmed = edit.is_trimmed(episode.length)
         kept.append(
-            KeptEpisode(
-                episode.index, len(kept), start, end, edit.is_trimmed(episode.length), changed
-            )
+            KeptEpisode(dataset.root, episode.index, len(kept), start, end, trimmed, changed)
         )
     if not kept:
         raise SaveError("every episode is marked for deletion; keep at least one")
@@ -77,49 +90,125 @@ def backup_path(root: Path) -> Path:
     return root.parent / "_backup" / f"{root.name}_{time.strftime('%Y%m%d_%H%M%S')}"
 
 
+def size_on_disk(root: Path) -> int:
+    """Bytes of the dataset itself, without what recording left behind."""
+    total = 0
+    for folder, folders, files in os.walk(root):
+        if Path(folder) == root:
+            folders[:] = [name for name in folders if name not in SCRATCH]
+        total += sum(os.stat(os.path.join(folder, name)).st_size for name in files)
+    return total
+
+
 def save(
     root: Path,
     edits: Mapping[int, EpisodeEdit],
     target: Path | None = None,
     report: Report = lambda _: None,
+    operation: ops.Operation | None = None,
+    scratch: Path | None = None,
+    before_placing: Callable[[], None] = lambda: None,
 ) -> SaveResult:
-    """Write the edited dataset to ``target``, or in place of ``root`` when it is None."""
+    """Apply the edits, then the operation, and write the result to ``target``.
+
+    Without a target the dataset is replaced. ``before_placing`` is called when everything
+    has been built and checked; if it raises, nothing changes.
+    """
     if not backend.is_available():
         raise SaveError(backend.INSTALL_HINT)
     dataset = Dataset.open(root)
     root = dataset.root
-    fingerprint = dataset.fingerprint()
     kept = plan(dataset, edits)
-    if target is None:
-        if not is_replaceable(root):
-            raise SaveError(f"{root} cannot be replaced; save under another name instead")
-    else:
-        target = target.expanduser().resolve()
-        if target.exists():
-            raise SaveError(f"{target} already exists")
-        if target.is_relative_to(root):
-            raise SaveError("the new dataset cannot be inside the old one")
-    destination = root if target is None else target
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if operation is not None:
+            ops.check(operation, dataset)
+    except ops.OperationError as error:
+        raise SaveError(str(error)) from error
+    others = [Dataset.open(p) for p in operation.others] if isinstance(operation, ops.Merge) else []
+    sources = {d.root: d for d in [dataset, *others]}
+    fingerprints = {path: d.fingerprint() for path, d in sources.items()}
 
-    with tempfile.TemporaryDirectory(
-        prefix=f".{destination.name}.saving-", dir=destination.parent
-    ) as scratch:
-        built = Path(scratch) / destination.name
-        left_out = _build(dataset, kept, built, report)
+    destination = _destination(root, target, operation)
+    for path in sources:
+        if target is not None and destination.is_relative_to(path):
+            raise SaveError("the new dataset cannot be inside an old one")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    _check_space(list(sources), destination.parent, copies=2 if edits and operation else 1)
+
+    work = scratch or scratch_path(destination)
+    work.mkdir()
+    # LeRobot puts whole videos into temporary files. Here there is room, and they go away
+    # with the rest when the work is stopped.
+    usual, tempfile.tempdir = tempfile.tempdir, str(work)
+    try:
+        outputs = _make(dataset, kept, operation, others, work, destination.name, report)
+        left_out: set[str] = set()
+        for output in outputs:
+            _carry_over(output, report)
+            left_out.update(*(_left_out(path, output.built) for path in _origins(output)))
         report("Checking the result against the original")
-        _verify(dataset, kept, built)
-        if Dataset.open(root).fingerprint() != fingerprint:
-            raise SaveError("the dataset changed while it was being saved; nothing was replaced")
+        removed = frozenset(operation.names if isinstance(operation, ops.RemoveFeatures) else ())
+        for output in outputs:
+            verify(sources, output.kept, output.built, removed)
+        for path, fingerprint in fingerprints.items():
+            if Dataset.open(path).fingerprint() != fingerprint:
+                raise SaveError(f"{path.name} changed in the meantime; nothing was replaced")
+        before_placing()
         backup = None
+        finished = work / destination.name
         if target is None:
             report("Replacing the dataset")
             backup = backup_path(root)
-            _swap(root, built, backup)
+            _swap(root, finished, backup)
         else:
-            built.rename(target)
-    frames = sum(episode.end - episode.start for episode in kept)
-    return SaveResult(destination, backup, len(kept), frames, left_out)
+            finished.rename(destination)
+    except CheckFailed as error:
+        raise SaveError(f"check failed: {error}") from error
+    finally:
+        tempfile.tempdir = usual
+        shutil.rmtree(work, ignore_errors=True)
+
+    parts = tuple(
+        Part(
+            destination / output.built.relative_to(finished),
+            len(output.kept),
+            sum(k.end - k.start for k in output.kept),
+        )
+        for output in outputs
+    )
+    return SaveResult(destination, backup, parts, sorted(left_out))
+
+
+def _destination(root: Path, target: Path | None, operation: ops.Operation | None) -> Path:
+    if target is None:
+        if operation is not None and not isinstance(operation, ops.IN_PLACE):
+            raise SaveError("this makes a new dataset: say where")
+        if not is_replaceable(root):
+            raise SaveError(f"{root} cannot be replaced; save under another name instead")
+        return root
+    target = target.expanduser().resolve()
+    if target.exists():
+        raise SaveError(f"{target} already exists")
+    return target
+
+
+def scratch_path(destination: Path) -> Path:
+    """Beside the destination, so that putting the result in place is only a rename."""
+    return destination.parent / f".{destination.name}.saving-{uuid.uuid4().hex[:8]}"
+
+
+def _check_space(sources: Sequence[Path], where: Path, copies: int) -> None:
+    needed = sum(size_on_disk(path) for path in sources) * copies
+    free = shutil.disk_usage(where).free
+    if free < needed * 1.05:
+        raise SaveError(
+            f"not enough space in {where}: about {needed / 1e9:.1f} GB needed, "
+            f"{free / 1e9:.1f} GB free"
+        )
+
+
+def _origins(output: _Output) -> list[Path]:
+    return list(dict.fromkeys(k.dataset for k in output.kept))
 
 
 def _swap(root: Path, built: Path, backup: Path) -> None:
@@ -132,21 +221,103 @@ def _swap(root: Path, built: Path, backup: Path) -> None:
         raise
 
 
-def _build(dataset: Dataset, kept: list[KeptEpisode], built: Path, report: Report) -> list[str]:
+def _make(
+    dataset: Dataset,
+    kept: list[KeptEpisode],
+    operation: ops.Operation | None,
+    others: Sequence[Dataset],
+    work: Path,
+    name: str,
+    report: Report,
+) -> list[_Output]:
+    """Build the result as ``work / name``."""
+    built = work / name
+    works_in_place = operation is None or isinstance(operation, ops.Reencode | ops.RecomputeStats)
+    changed = len(kept) < len(dataset.episodes) or any(k.trimmed or k.task for k in kept)
+    if works_in_place:
+        source = built
+        _edit(dataset, kept, source, report)
+    elif changed or not dataset.has_episode_tasks:  # LeRobot needs them
+        source = work / "edited" / dataset.name
+        _edit(dataset, kept, source, report)
+    else:
+        source = dataset.root  # only read from: no need to copy it
+
+    match operation:
+        case None:
+            pass
+        case ops.Reencode(encoder, workers):
+            report(f"Encoding the videos again with {encoder.vcodec}")
+            backend.reencode(source, encoder, workers)
+        case ops.RecomputeStats():
+            report("Computing the statistics")
+            backend.recompute_stats(source, operation)
+        case ops.RemoveFeatures(names):
+            report(f"Removing {', '.join(names)}")
+            backend.remove_features(source, built, names)
+        case ops.ImagesToVideo(encoder, workers):
+            report(f"Encoding the images as video with {encoder.vcodec}")
+            backend.images_to_video(source, built, encoder, workers)
+        case ops.Merge():
+            report(f"Merging {len(others) + 1} datasets")
+            backend.merge([source, *(d.root for d in others)], built)
+            for other in others:
+                kept = kept + [
+                    KeptEpisode(other.root, e.index, len(kept) + e.index, 0, e.length, False, None)
+                    for e in other.episodes
+                ]
+        case ops.Split(parts):
+            report(f"Splitting into {', '.join(parts)}")
+            return _split(source, kept, parts, built)
+    return [_Output(built, kept)]
+
+
+def _split(
+    source: Path, kept: list[KeptEpisode], parts: Mapping[str, tuple[int, ...]], built: Path
+) -> list[_Output]:
+    # The parts name episodes as they were before the edits.
+    by_number = {k.source: k for k in kept}
+    chosen = {
+        name: [by_number[n] for n in sorted(numbers) if n in by_number]
+        for name, numbers in parts.items()
+    }
+    for name, episodes in chosen.items():
+        if not episodes:
+            raise SaveError(f"{name} has no episodes left")
+    backend.split(source, built, {n: [k.index for k in ks] for n, ks in chosen.items()})
+    return [
+        _Output(
+            built / name,
+            [
+                KeptEpisode(k.dataset, k.source, index, k.start, k.end, k.trimmed, k.task)
+                for index, k in enumerate(episodes)
+            ],
+        )
+        for name, episodes in chosen.items()
+    ]
+
+
+def _edit(dataset: Dataset, kept: list[KeptEpisode], built: Path, report: Report) -> None:
+    """Write a copy of the dataset with the edits of its episodes."""
     root = dataset.root
+    built.parent.mkdir(parents=True, exist_ok=True)
     deleted = sorted({e.index for e in dataset.episodes} - {k.source for k in kept})
+    names = {e.index: e.task for e in dataset.episodes}
     if deleted:
         report(f"Deleting {len(deleted)} episode(s) with LeRobot")
-        backend.delete_episodes(root, built, deleted)
+        if dataset.has_episode_tasks:
+            backend.delete_episodes(root, built, deleted)
+        else:
+            complete = built.with_name(f"{built.name}.complete")
+            _copy(root, complete)
+            name_episode_tasks(complete, names)
+            backend.delete_episodes(complete, built, deleted)
+            shutil.rmtree(complete)
     else:
         report("Copying the dataset")
-        shutil.copytree(
-            root,
-            built,
-            ignore=lambda folder, names: (
-                [n for n in names if n in SCRATCH] if Path(folder) == root else []
-            ),
-        )
+        _copy(root, built)
+        if not dataset.has_episode_tasks:
+            name_episode_tasks(built, names)
 
     tasks = {k.index: k.task for k in kept if k.task is not None}
     if tasks:
@@ -156,13 +327,23 @@ def _build(dataset: Dataset, kept: list[KeptEpisode], built: Path, report: Repor
     ranges = {k.index: (k.start, k.end) for k in kept if k.trimmed}
     if ranges:
         report(f"Trimming {len(ranges)} episode(s)")
-        trim_dataset(built, ranges, backend.feature_stats, backend.aggregate_stats)
+        if not trim_dataset(built, ranges, backend.feature_stats, backend.aggregate_stats):
+            backend.recompute_stats(built, ops.RecomputeStats())
 
+
+def _copy(root: Path, target: Path) -> None:
+    def leftovers(folder: str, names: list[str]) -> list[str]:
+        return [name for name in names if name in SCRATCH] if Path(folder) == root else []
+
+    shutil.copytree(root, target, ignore=leftovers)
+
+
+def _carry_over(output: _Output, report: Report) -> None:
     for plugin in PLUGINS:
-        if plugin.detect(root):
+        sources = [path for path in _origins(output) if plugin.detect(path)]
+        if sources:
             report(f"Carrying over the files of {plugin.name}")
-            plugin.carry_over(root, built, kept)
-    return _left_out(root, built)
+            plugin.carry_over(sources, output.built, output.kept)
 
 
 def _left_out(root: Path, built: Path) -> list[str]:
@@ -172,146 +353,62 @@ def _left_out(root: Path, built: Path) -> list[str]:
     return sorted(name for name in names if not (built / name).exists())
 
 
-def _verify(dataset: Dataset, kept: list[KeptEpisode], built: Path) -> None:
-    """Load both with LeRobot and compare the first and last frame of every episode."""
-    result = Dataset.open(built)
-    lengths = [k.end - k.start for k in kept]
-    if [e.length for e in result.episodes] != lengths:
-        raise SaveError("check failed: the episode lengths are not the expected ones")
-    before, after = backend.open_dataset(dataset.root), backend.open_dataset(built)
-    if len(after) != sum(lengths):
-        raise SaveError(f"check failed: LeRobot reads {len(after)} frames, not {sum(lengths)}")
+class SaveTask:
+    """Save in a child process."""
 
-    first_before = np.cumsum([0, *(e.length for e in dataset.episodes)])
-    first_after = np.cumsum([0, *lengths])
-    skipped = {"index", "episode_index", "frame_index", "timestamp", "task_index", "task"}
-    for episode, length in zip(kept, lengths, strict=True):
-        task = dataset.episodes[episode.source].task if episode.task is None else episode.task
-        old_videos = dataset.episodes[episode.source].videos
-        new_videos = result.episodes[episode.index].videos
-        copied = {
-            key
-            for key, video in new_videos.items()
-            if filecmp.cmp(old_videos[key].path, video.path, shallow=False)
+    def __init__(
+        self,
+        root: Path,
+        edits: Mapping[int, EpisodeEdit],
+        target: Path | None,
+        log: Path,
+        operation: ops.Operation | None = None,
+    ) -> None:
+        scratch = scratch_path((target or root).expanduser().resolve())
+        request = {
+            "root": str(root),
+            "target": None if target is None else str(target),
+            "edits": edits_to_json(edits),
+            "operation": None if operation is None else ops.to_json(operation),
+            "scratch": str(scratch),
         }
-        for offset in (0, length - 1):
-            where = f"episode {episode.source}, frame {episode.start + offset}"
-            source = int(first_before[episode.source]) + episode.start + offset
-            old = backend.read_frame(before, source)
-            new = backend.read_frame(after, int(first_after[episode.index]) + offset)
-            if (int(new["episode_index"]), int(new["frame_index"])) != (episode.index, offset):
-                raise SaveError(f"check failed: {where} is numbered wrongly")
-            if new["task"] != task:
-                raise SaveError(f"check failed: {where} has the task {new['task']!r}")
-            for key in old.keys() - skipped:
-                if key in new_videos and key not in copied:
-                    _compare_reencoded(before, source, key, old[key], new[key], where)
-                elif not _same(old[key], new[key]):
-                    raise SaveError(f"check failed: {where} differs in {key}")
+        self._task = Task("save", request, log, scratch)
 
+    def cancel(self) -> bool:
+        return self._task.cancel()
 
-def _same(old: object, new: object) -> bool:
-    if isinstance(old, np.ndarray) and isinstance(new, np.ndarray):
-        return np.array_equal(old, new, equal_nan=old.dtype.kind == "f")
-    return bool(old == new)
-
-
-def _compare_reencoded(before: Any, source: int, key: str, old: Any, new: Any, where: str) -> None:
-    # LeRobot re-encodes a video file when only some of its episodes are deleted. The
-    # frame must then still be close to its original, and closer than its neighbours are.
-    difference = float(np.abs(old - new).mean())
-    if difference > MAX_REENCODED_DIFFERENCE:
-        raise SaveError(f"check failed: {where} shows another picture in {key}")
-    episode = int(backend.read_frame(before, source)["episode_index"])
-    for neighbour in (source - 1, source + 1):
-        if not 0 <= neighbour < len(before):
-            continue
-        other = backend.read_frame(before, neighbour)
-        if int(other["episode_index"]) != episode:
-            continue
-        shift = float(np.abs(other[key] - new).mean())
-        moved = float(np.abs(other[key] - old).mean())
-        if shift < difference and moved > difference:
-            raise SaveError(f"check failed: {where} is off by a frame in {key}")
-
-
-def run_in_subprocess(
-    root: Path, edits: Mapping[int, EpisodeEdit], target: Path | None, log: Path
-) -> Iterator[str | SaveResult]:
-    """Save in a child process: yields progress messages, then the result."""
-    request = {
-        "root": str(root),
-        "target": None if target is None else str(target),
-        "edits": edits_to_json(edits),
-    }
-    environment = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "TQDM_DISABLE": "1"}
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with (
-        log.open("w") as errors,
-        subprocess.Popen(
-            [sys.executable, "-m", "lazylerobot.edit.save"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=errors,
-            text=True,
-            env=environment,
-        ) as process,
-    ):
-        assert process.stdin is not None and process.stdout is not None
-        process.stdin.write(json.dumps(request))
-        process.stdin.close()
-        finished = False
-        for line in process.stdout:
-            message = json.loads(line)
-            if "error" in message:
-                raise SaveError(message["error"])
+    def run(self) -> Iterator[str | SaveResult]:
+        """Yields what is being done, then the result."""
+        for message in self._task.messages():
             if "progress" in message:
                 yield str(message["progress"])
-                continue
-            finished = True
-            yield SaveResult(
-                Path(message["path"]),
-                Path(message["backup"]) if message["backup"] else None,
-                message["episodes"],
-                message["frames"],
-                message["not_carried_over"],
-            )
-    if not finished:
-        raise SaveError(f"saving stopped unexpectedly; see {log}")
+            elif "done" in message:
+                done = message["done"]
+                yield SaveResult(
+                    Path(done["path"]),
+                    Path(done["backup"]) if done["backup"] else None,
+                    tuple(Part(Path(p), e, f) for p, e, f in done["parts"]),
+                    done["not_carried_over"],
+                )
 
 
-def _main() -> int:
-    # The messages get a private copy of stdout; whatever libraries print goes to the log.
-    with os.fdopen(os.dup(1), "w", buffering=1) as messages:
-        os.dup2(2, 1)
-
-        def send(**message: object) -> None:
-            messages.write(json.dumps(message) + "\n")
-
-        request = json.load(sys.stdin)
-        target = request["target"]
-        try:
-            result = save(
-                Path(request["root"]),
-                edits_from_json(request["edits"]),
-                Path(target) if target else None,
-                lambda text: send(progress=text),
-            )
-        except Exception as error:
-            import traceback
-
-            traceback.print_exc()
-            send(error=str(error) or type(error).__name__)
-            return 1
-        send(
-            path=str(result.path),
-            backup=str(result.backup) if result.backup else None,
-            episodes=result.episodes,
-            frames=result.frames,
-            not_carried_over=result.not_carried_over,
-        )
-        return 0
-
-
-if __name__ == "__main__":
-    sys.exit(_main())
+def perform(
+    request: Mapping[str, Any], report: Report, wait_for_go: Callable[[], None]
+) -> dict[str, Any]:
+    """What the child process does."""
+    target, operation = request["target"], request["operation"]
+    result = save(
+        Path(request["root"]),
+        edits_from_json(request["edits"]),
+        Path(target) if target else None,
+        report,
+        None if operation is None else ops.from_json(operation),
+        Path(request["scratch"]),
+        wait_for_go,
+    )
+    return {
+        "path": str(result.path),
+        "backup": str(result.backup) if result.backup else None,
+        "parts": [(str(p.path), p.episodes, p.frames) for p in result.parts],
+        "not_carried_over": result.not_carried_over,
+    }

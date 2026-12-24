@@ -10,10 +10,12 @@ from typing import Protocol
 
 @dataclass(frozen=True)
 class KeptEpisode:
+    dataset: Path
+    """The dataset it comes from."""
     source: int
-    """Its index before the edit."""
+    """Its index there."""
     index: int
-    """Its index after the edit."""
+    """Its index in the new dataset."""
     start: int
     end: int
     trimmed: bool
@@ -28,6 +30,12 @@ class SidecarPlugin(Protocol):
         """Does this dataset have the recorder's files?"""
         ...
 
-    def carry_over(self, source: Path, target: Path, kept: Sequence[KeptEpisode]) -> list[str]:
-        """Write the files into ``target``; returns their paths relative to it."""
+    def carry_over(
+        self, sources: Sequence[Path], target: Path, kept: Sequence[KeptEpisode]
+    ) -> None:
+        """Write the files into ``target``.
+
+        ``sources`` are the datasets that have the files. There are several after a merge,
+        and ``kept`` can then have episodes of datasets without them.
+        """
         ...

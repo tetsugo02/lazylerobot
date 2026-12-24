@@ -89,6 +89,8 @@ class Dataset:
     episodes: list[Episode]
     tasks: list[str]
     stats: dict[str, Any] = field(repr=False)
+    has_episode_tasks: bool = True
+    """False when ``meta/episodes`` does not name them; they are then taken from the data."""
 
     @classmethod
     def open(cls, root: str | Path) -> Dataset:
@@ -108,6 +110,7 @@ class Dataset:
             )
         features = {k: cls._feature(k, v) for k, v in info["features"].items()}
         stats_path = path / STATS
+        episode_files = sorted((path / EPISODES_DIR).glob("*/*.parquet"))
         return cls(
             root=path,
             info=info,
@@ -115,6 +118,7 @@ class Dataset:
             episodes=cls._read_episodes(path, info, features),
             tasks=cls._read_tasks(path),
             stats=json.loads(stats_path.read_text()) if stats_path.is_file() else {},
+            has_episode_tasks=all("tasks" in pq.read_schema(p).names for p in episode_files),
         )
 
     @staticmethod
@@ -149,6 +153,10 @@ class Dataset:
             raise DatasetError(f"{root}: episode indices are not 0..{len(rows) - 1}")
         if not rows:
             raise DatasetError(f"{root} has no episodes")
+        if any(not row.get("tasks") for row in rows):  # as LeRobot's conversion leaves them
+            found = Dataset._tasks_in_data(root)
+            for row in rows:
+                row["tasks"] = row.get("tasks") or [found.get(row["episode_index"], "")]
 
         def video(row: Mapping[str, Any], key: str) -> VideoSlice:
             relative = str(info["video_path"]).format(
@@ -172,6 +180,18 @@ class Dataset:
             )
             for row in rows
         ]
+
+    @staticmethod
+    def _tasks_in_data(root: Path) -> dict[int, str]:
+        """The task of each episode, from the data itself."""
+        tasks = Dataset._read_tasks(root)
+        found: dict[int, str] = {}
+        for path in sorted((root / "data").glob("*/*.parquet")):
+            table = pq.read_table(path, columns=["episode_index", "task_index"])
+            episodes, numbers = (column.to_pylist() for column in table.columns)
+            for index, task in dict(zip(episodes, numbers, strict=True)).items():
+                found[index] = tasks[task] if task < len(tasks) else ""
+        return found
 
     @property
     def name(self) -> str:

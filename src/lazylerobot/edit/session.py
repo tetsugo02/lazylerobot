@@ -47,7 +47,7 @@ class EditSession:
     path: Path | None = None
     """Where the edits are kept between runs; None keeps them in memory only."""
     fingerprint: str = ""
-    _undo: list[tuple[int, EpisodeEdit]] = field(default_factory=list, repr=False)
+    _undo: list[dict[int, EpisodeEdit]] = field(default_factory=list, repr=False)
 
     @classmethod
     def for_dataset(cls, root: Path, lengths: list[int], fingerprint: str) -> EditSession:
@@ -104,7 +104,7 @@ class EditSession:
         self._put(episode, edit)
         if self.get(episode) == previous:
             return False
-        self._undo.append((episode, previous))
+        self._undo.append({episode: previous})
         self._store()
         return True
 
@@ -125,14 +125,15 @@ class EditSession:
             last = min(length, max(end, first + shortest))
         return replace(self.get(episode), start=first, end=last)
 
-    def undo(self) -> int | None:
-        """Take back the last step; returns its episode, or None when there is none."""
+    def undo(self) -> list[int]:
+        """Take back the last step; returns its episodes, none when there was no step."""
         if not self._undo:
-            return None
-        episode, previous = self._undo.pop()
-        self._put(episode, previous)
+            return []
+        step = self._undo.pop()
+        for episode, previous in step.items():
+            self._put(episode, previous)
         self._store()
-        return episode
+        return list(step)
 
     def clear(self) -> None:
         self.edits.clear()
