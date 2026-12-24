@@ -16,6 +16,9 @@ from lazylerobot.plugins.base import KeptEpisode
 MAX_REENCODED_DIFFERENCE = 0.1
 """Mean absolute difference (of 1.0) tolerated for a frame that was encoded again."""
 
+NOISE = 0.01
+"""Below this, a single frame that was encoded again says nothing about its neighbours."""
+
 NUMBERING = {"index", "episode_index", "frame_index", "timestamp", "task_index", "task"}
 
 
@@ -113,7 +116,7 @@ class _Reencoded:
             if not 0 <= frame + step < origin.dataset.episodes[episode].length:
                 continue
             neighbour = float(np.abs(origin.read(episode, frame + step)[key] - new).mean())
-            if neighbour < 0.5 * difference:
+            if difference > NOISE and neighbour < 0.5 * difference:
                 raise CheckFailed(f"{where} is off by a frame in {key}")
             self._own[step] += difference
             self._other[step] += neighbour
