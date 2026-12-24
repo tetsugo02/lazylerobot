@@ -48,6 +48,8 @@ to stay.
 ++t++ asks for the new text. The tasks of the dataset are listed below it: choose one (++tab++ goes
 to the list), or type another. The change is for this episode only.
 
+++shift+t++ changes many episodes at once: those with the same task as this one, or all of them.
+
 ## Choose the curves
 
 ![The list of curves](images/curves.png)
@@ -73,5 +75,6 @@ forgotten when you save or quit.
 |---|---|
 | ++ctrl+s++ | [save](saving.md): replace the dataset |
 | ++w++ | [save as](saving.md): write a new dataset |
+| ++m++ | [tools](tools.md) for the whole dataset |
 | ++question-mark++ | help |
 | ++q++ or ++ctrl+c++ | quit |

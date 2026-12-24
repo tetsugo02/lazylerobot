@@ -40,6 +40,8 @@ mouse では，curve の上かバーの上の段を drag すると，映像が�
 
 ++t++ を押すと，新しい task を入力できます．下に dataset の task の一覧が出るので，そこから選ぶか（++tab++ で一覧に移ります），新しく書きます．変わるのはその episode だけです．
 
+++shift+t++ では，まとめて変えられます．今の episode と同じ task の episode か，すべての episode かを選びます．
+
 ## 表示する curve を選ぶ
 
 ![curve の一覧](images/curves.png)
@@ -60,5 +62,6 @@ curve の縦の範囲は，episode の中での最小と最大に合わせます
 |---|---|
 | ++ctrl+s++ | [保存](saving.md)：dataset を置き換える |
 | ++w++ | [名前を付けて保存](saving.md)：新しい dataset を作る |
+| ++m++ | dataset 全体の [tool](tools.md) |
 | ++question-mark++ | help |
 | ++q++ または ++ctrl+c++ | 終了 |

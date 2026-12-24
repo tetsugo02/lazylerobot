@@ -17,14 +17,15 @@ uvx lazylerobot --demo
 - **Shows** all cameras of an episode in step with its joint curves
 - **Trims** the start and the end of an episode without encoding video again
 - **Deletes** episodes and **changes** their task, with undo
+- **Merges** and **splits** datasets, and does all else that `lerobot-edit-dataset` can do
 - **Checks** the saved dataset against the original with LeRobot, and keeps the original as a
   backup
 
 ## What it does not do
 
 - It reads the v3.0 format only. Convert older datasets with LeRobot first.
-- It cuts at the start and the end. It cannot take a part out of the middle of an episode, split
-  an episode, or merge datasets.
+- It cuts at the start and the end. It cannot take a part out of the middle of an episode, or make
+  two episodes out of one.
 - It runs on Linux and macOS. Windows is not supported.
 
 ## Where to go next
@@ -32,6 +33,7 @@ uvx lazylerobot --demo
 - [Get started](get-started.md): install it and open a dataset
 - [View and edit](editing.md): every key and what the mouse does
 - [Saving](saving.md): what happens to your data
+- [Tools](tools.md): merge, split, and more for the whole dataset
 - [Terminals and SSH](terminals.md): sharp pictures, tmux and slow connections
 
 !!! note

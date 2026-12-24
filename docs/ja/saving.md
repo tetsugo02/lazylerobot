@@ -25,7 +25,7 @@ flowchart LR
 4. **確認**：元と結果の両方を LeRobot で読み込みます．episode の数と長さに加えて，各 episode に残る最初と最後の frame の中身（映像，state，action，task）をすべて比べます．
 5. **確定**：ここで初めて file を移動します．元の dataset には一切書き込みません．途中で失敗したときは，元の dataset も付けた印もそのまま残ります．
 
-dataset をもう1つ置けるだけの空き容量が必要です．また，LeRobot は，動画を除いた data の表のコピーを `~/.cache/huggingface/datasets/` に残します．自動では消えません．
+++escape++ を押すと，確定の直前までなら中止できます．dataset をもう1つ置けるだけの空き容量が必要で，始める前に確かめます．また，LeRobot は，動画を除いた data の表のコピーを `~/.cache/huggingface/datasets/` に残します．自動では消えません．
 
 保存が終わると，新しい dataset を表示し，印は消えます．「名前を付けて保存」のあとは，元の dataset の印も消えます．
 

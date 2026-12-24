@@ -33,6 +33,7 @@
 - **見ながら切れる**：すべての camera が関節の curve と同期して動きます．Ghostty と Kitty ではくっきりした映像，それ以外では色つきの block で表示します．
 - **mouse で trim**：バーの端を drag するか，`i` と `o` を押します．動画を encode し直さないので，速く，画質も落ちません．
 - **削除，task の変更，取り消し**：episode に削除の印を付けたり，task を変えたりできます．どの操作も1つずつ取り消せます．
+- **merge，split など**：公式の `lerobot-edit-dataset` の機能をすべて使えます．dataset の merge と split，feature の削除，動画の再 encode，画像から動画への変換，統計の再計算，upload ができます．
 - **安心して保存できる**：結果を LeRobot で読み込み，元の dataset と比べてから確定します．元の dataset は backup として残ります．
 - **SSH で快適**：映像を圧縮して送り，回線の速さに合わせて調整します．
 
@@ -61,7 +62,8 @@ lazylerobot path/to/dataset
 | `,` `.` または `←` `→` | 1 frame 移動（`shift` と一緒に押すと 10 frame） |
 | `↑` `↓` または `k` `j` | 前 / 次の episode |
 | `i` / `o` / `x` | 今の frame より前を切る / 後ろを切る / trim をやめる |
-| `d` / `t` | 削除の印 / task の変更 |
+| `d` / `t` | 削除の印 / task の変更（`T`：まとめて変更） |
+| `m` | tool：merge，split など |
 | `c` | 表示する curve を選ぶ（`a`：全部 / なし） |
 | `u` | 取り消し |
 | `ctrl+s` / `w` | 保存 / 名前を付けて保存 |
@@ -73,7 +75,7 @@ mouse では，curve かバーの上の段を drag すると episode の中を�
 
 保存するまで，dataset には何も書き込みません．保存すると，編集後の dataset を保存先の隣に作ります．episode の削除と task の変更は LeRobot 自身の関数が行い，trim は，episode が指す動画の範囲を狭めます．「保存」では元の dataset を隣の `_backup/` に移し，「名前を付けて保存」では元の dataset に触れません．途中で失敗しても，元の dataset はそのまま残ります．
 
-episode を削除すると，それより後ろの episode の番号が詰まります．[保存について詳しく](https://tetsugo02.github.io/lazylerobot/ja/saving/)
+episode を削除すると，それより後ろの episode の番号が詰まります．詳しくは [保存](https://tetsugo02.github.io/lazylerobot/ja/saving/) と [tool](https://tetsugo02.github.io/lazylerobot/ja/tools/) を見てください．
 
 ## 開発に参加する
 

@@ -15,12 +15,13 @@ uvx lazylerobot --demo
 - **查看**：同步显示 episode 的所有相机画面和关节曲线
 - **裁剪**：剪掉 episode 的开头和结尾，不重新编码视频
 - **删除** episode、**修改**任务，都可以撤销
+- **合并**和**拆分**数据集，并支持官方 `lerobot-edit-dataset` 的全部功能
 - **检查**：用 LeRobot 把保存结果与原数据集比对，并把原数据集保留为备份
 
 ## 不能做什么
 
 - 只支持 v3.0 格式。旧格式的数据集请先用 LeRobot 转换。
-- 只能剪掉开头和结尾，不能从 episode 中间剪掉一段，不能拆分 episode，也不能合并数据集。
+- 只能剪掉开头和结尾，不能从 episode 中间剪掉一段，也不能把一个 episode 拆成两个。
 - 支持 Linux 和 macOS，不支持 Windows。
 
 ## 接下来
@@ -28,6 +29,7 @@ uvx lazylerobot --demo
 - [快速上手](get-started.md)：安装并打开一个数据集
 - [查看与编辑](editing.md)：所有按键和鼠标操作
 - [保存](saving.md)：保存时你的数据会发生什么
+- [工具](tools.md)：合并、拆分等针对整个数据集的操作
 - [终端与 SSH](terminals.md)：清晰画面、tmux 和慢速连接
 
 !!! note "说明"

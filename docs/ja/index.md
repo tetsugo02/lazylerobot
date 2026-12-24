@@ -15,12 +15,13 @@ uvx lazylerobot --demo
 - **見る**：episode のすべての camera を，関節の curve と同期して表示します．
 - **trim**：動画を encode し直さずに，episode の最初と最後を切ります．
 - **削除と task の変更**：どちらも取り消せます．
+- **merge と split**：ほかにも，公式の `lerobot-edit-dataset` の機能をすべて使えます．
 - **確認**：保存した dataset を LeRobot で読み込んで元と比べ，元の dataset を backup として残します．
 
 ## できないこと
 
 - 読めるのは v3.0 形式だけです．古い dataset は，先に LeRobot で変換してください．
-- 切れるのは最初と最後だけです．episode の途中を抜くこと，episode の分割，dataset の結合はできません．
+- 切れるのは最初と最後だけです．episode の途中を抜くことと，1つの episode を2つに分けることはできません．
 - 動くのは Linux と macOS です．Windows には対応していません．
 
 ## 次に読むページ
@@ -28,6 +29,7 @@ uvx lazylerobot --demo
 - [はじめに](get-started.md)：install して dataset を開く
 - [見る・編集する](editing.md)：すべてのキーと mouse の動作
 - [保存](saving.md)：保存するとき，data に何が起きるか
+- [tool](tools.md)：merge，split など，dataset 全体の操作
 - [terminal と SSH](terminals.md)：くっきりした映像，tmux，遅い回線
 
 !!! note "注意"
