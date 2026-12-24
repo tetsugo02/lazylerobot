@@ -50,7 +50,7 @@ so for changes to what is drawn, also look at it in Ghostty or Kitty, and with `
 | Path in `src/lazylerobot/` | |
 |---|---|
 | `dataset/` | reads the v3.0 format, without LeRobot |
-| `edit/` | staged edits and undo, trimming, saving and checking |
+| `edit/` | staged edits and undo, trimming, operations on whole datasets, saving and checking |
 | `backends/` | the only place that calls LeRobot |
 | `media/` | decodes video, talks to the terminal |
 | `tui/` | the screen, built with Textual |
@@ -90,7 +90,9 @@ These commands add Zensical to `.venv` and leave the rest as it is.
 2. Keep a pull request to one topic. Add a test that fails without your change.
 3. Write commit messages in English, as
    [Conventional Commits](https://www.conventionalcommits.org): `feat: …`, `fix: …`, `docs: …`.
-4. Add a line to `CHANGELOG.md` for changes that users will notice.
+   The changelog is made from their first lines, so say there what changes for users, and explain
+   the rest below. Mark changes that break something with a `BREAKING CHANGE: …` line at the end.
+   Before merging, fold fixes to your own new code into the commit that added it.
 
 Contributions are made under the [Apache-2.0](LICENSE) license of the project.
 
@@ -98,10 +100,15 @@ Contributions are made under the [Apache-2.0](LICENSE) license of the project.
 
 For maintainers. The version is in `pyproject.toml` only.
 
-1. Set it with `uv version X.Y.Z`, and give the entries in `CHANGELOG.md` a heading `## X.Y.Z - DATE`.
-2. Merge that to `main`, and wait for the tests.
-3. Push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+```bash
+git switch main && git pull                                   # the tests have to be green
+uv version X.Y.Z
+uvx git-cliff@2.14.2 --tag vX.Y.Z -o CHANGELOG.md             # read it through
+git commit -am "chore(release): vX.Y.Z"
+git tag -a vX.Y.Z -m "lazylerobot X.Y.Z"
+git push origin main vX.Y.Z
+```
 
-`.github/workflows/release.yml` checks that the tag, the version and the changelog agree, builds and
-tries the package, uploads it to [PyPI](https://pypi.org/project/lazylerobot/), and makes a GitHub
-release. A version that is on PyPI cannot be uploaded again.
+`.github/workflows/release.yml` then checks that the tag, the version and the changelog agree, builds
+and tries the package, uploads it to [PyPI](https://pypi.org/project/lazylerobot/), and makes a GitHub
+release with the notes for this version. A version that is on PyPI cannot be uploaded again.
