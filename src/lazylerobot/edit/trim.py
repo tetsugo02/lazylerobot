@@ -64,6 +64,7 @@ def trim_dataset(
 
     meta_files = sorted((root / EPISODES_DIR).glob("*/*.parquet"))
     schemas = {path: pq.read_schema(path) for path in meta_files}
+    types = {name: s.field(name).type for s in schemas.values() for name in s.names}
     rows_of = {path: pq.read_table(path).to_pylist() for path in meta_files}
     rows = sorted((r for rs in rows_of.values() for r in rs), key=lambda r: r["episode_index"])
 
@@ -110,7 +111,8 @@ def trim_dataset(
                     for name, value in feature_stats(array).items():
                         column = f"stats/{key}/{name}"
                         if column in row:
-                            row[column] = np.asarray(value).tolist()
+                            kind = types[column]
+                            row[column] = _as_stored(np.asarray(value).tolist(), kind)
         table = pa.concat_tables(pieces)
         _replace(path, lambda target, table=table: pq.write_table(table, target))  # type: ignore[misc]
 
@@ -144,6 +146,16 @@ def restore_episode_columns(source: Path, target: Path) -> None:
             if name not in table.schema.names and name.startswith(("tasks", "stats/")):
                 table = table.append_column(old.schema.field(name), rows.column(name))
         _replace(path, lambda new, table=table: pq.write_table(table, new))  # type: ignore[misc]
+
+
+def _as_stored(value: Any, kind: pa.DataType) -> Any:
+    """The value as the column has it: the least of some booleans is a boolean there."""
+    if isinstance(value, list):
+        inner = kind.value_type if hasattr(kind, "value_type") else kind
+        return [_as_stored(item, inner) for item in value]
+    if pa.types.is_boolean(kind):
+        return bool(value)
+    return int(value) if pa.types.is_integer(kind) else value
 
 
 def name_episode_tasks(root: Path, tasks: Mapping[int, str]) -> None:

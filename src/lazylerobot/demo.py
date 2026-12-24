@@ -100,8 +100,16 @@ def _write_tasks(path: Path) -> None:
     pq.write_table(table.replace_schema_metadata({"pandas": json.dumps(pandas)}), path)
 
 
-def create(root: Path, lengths: Sequence[int] = (150, 210, 120), per_file: int = 1) -> Path:
-    """Write a dataset with one episode per entry of ``lengths``, ``per_file`` to a file."""
+def create(
+    root: Path,
+    lengths: Sequence[int] = (150, 210, 120),
+    per_file: int = 1,
+    with_done: bool = False,
+) -> Path:
+    """Write a dataset with one episode per entry of ``lengths``, ``per_file`` to a file.
+
+    ``with_done`` adds ``next.done``, a boolean, as simulated datasets often have it.
+    """
     if root.exists():
         raise FileExistsError(f"{root} already exists")
     (root / "meta/episodes/chunk-000").mkdir(parents=True)
@@ -133,6 +141,9 @@ def create(root: Path, lengths: Sequence[int] = (150, 210, 120), per_file: int =
     features["timestamp"] = {"dtype": "float32", "shape": [1], "names": None}
     features |= {key: {"dtype": "int64", "shape": [1], "names": None} for key in integers}
 
+    if with_done:
+        features["next.done"] = {"dtype": "bool", "shape": [1], "names": None}
+
     rows: list[dict[str, Any]] = []
     vector = pa.list_(pa.float32())
     first_row = 0
@@ -152,6 +163,8 @@ def create(root: Path, lengths: Sequence[int] = (150, 210, 120), per_file: int =
                 "index": np.arange(first_row, first_row + length),
                 "task_index": np.full(length, episode % len(TASKS)),
             }
+            if with_done:
+                columns["next.done"] = np.arange(length) == length - 1
             tables.append(
                 pa.table(
                     {
@@ -172,6 +185,8 @@ def create(root: Path, lengths: Sequence[int] = (150, 210, 120), per_file: int =
                 "meta/episodes/file_index": 0,
             }
             stats = {key: _array_stats(array) for key, array in columns.items()}
+            if with_done:  # LeRobot keeps the least and the greatest as booleans
+                stats["next.done"] |= {"min": [length < 2], "max": [True]}
             for key, picture_size in CAMERAS.items():
                 pictures = [
                     _picture(picture_size, state[i], i, length, episode) for i in range(length)
