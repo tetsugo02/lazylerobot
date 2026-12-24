@@ -311,9 +311,12 @@ def _edit(dataset: Dataset, kept: list[KeptEpisode], built: Path, report: Report
         if not dataset.is_complete:
             complete_episodes(built, _tasks(dataset))
 
+    recorded = _tasks(dataset)
     tasks = {k.index: k.task for k in kept if k.task is not None}
     if tasks:
         report(f"Changing the task of {len(tasks)} episode(s) with LeRobot")
+        # It insists on a task for every episode, also for those that never had one.
+        tasks |= {k.index: "" for k in kept if k.index not in tasks and not recorded[k.source]}
         backend.change_tasks(built, tasks)
 
     ranges = {k.index: (k.start, k.end) for k in kept if k.trimmed}
