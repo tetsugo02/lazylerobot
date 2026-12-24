@@ -237,6 +237,29 @@ def test_a_dataset_without_tasks_and_statistics_of_its_episodes(
 
 
 @needs_lerobot
+def test_episodes_that_never_had_a_task(dataset: Path, tmp_path: Path) -> None:
+    path = dataset / "meta/tasks.parquet"
+    table = pq.read_table(path)
+    names = ["" if name == demo.TASKS[1] else name for name in table.column("task").to_pylist()]
+    at = table.schema.get_field_index("task")
+    pq.write_table(table.set_column(at, table.schema.field(at), [names]), path)
+    path = next(dataset.glob("meta/episodes/*/*.parquet"))
+    table = pq.read_table(path)
+    tasks = [
+        [""] if task == [demo.TASKS[1]] else task for task in table.column("tasks").to_pylist()
+    ]
+    at = table.schema.get_field_index("tasks")
+    pq.write_table(table.set_column(at, table.schema.field(at), [tasks]), path)
+    saving.save(dataset, {0: EpisodeEdit(task="new")}, tmp_path / "named")
+    assert [e.task for e in Dataset.open(tmp_path / "named").episodes] == [
+        "new",
+        "",
+        demo.TASKS[0],
+        "",
+    ]
+
+
+@needs_lerobot
 def test_refusals(dataset: Path, second: Path, tmp_path: Path) -> None:
     other = Path(shutil.copytree(second, tmp_path / "other"))
     info = json.loads((other / "meta/info.json").read_text())
