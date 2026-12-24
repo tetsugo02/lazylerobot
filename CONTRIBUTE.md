@@ -39,9 +39,13 @@ uv run --no-sync mypy
 uv run --no-sync pytest -n auto
 ```
 
-GitHub Actions checks the same on Python 3.12, 3.13 and 3.14. It also runs the tests without
-LeRobot, on macOS, and with some small datasets of the LeRobot team. To run those yourself, which
-downloads about 100 MB: `LAZYLEROBOT_ONLINE=1 uv run --no-sync pytest tests/test_official.py`.
+GitHub Actions does the same for a pull request, on Python 3.12, if it changes anything that the
+tests depend on. A pull request that makes a release or changes the dependencies also gets Python
+3.13 and 3.14, macOS, a run without LeRobot, and some small datasets of the LeRobot team. All of that
+also runs once a week. To run it for another branch: `gh workflow run test.yml --ref <branch>`.
+
+To try the datasets of the LeRobot team yourself, which downloads about 100 MB:
+`LAZYLEROBOT_ONLINE=1 uv run --no-sync pytest tests/test_official.py`.
 
 The tests drive the program without a terminal. They cannot tell whether a picture looks right,
 so for changes to what is drawn, also look at it in Ghostty or Kitty, and with `--images blocks`.

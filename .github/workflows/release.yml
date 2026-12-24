@@ -14,7 +14,11 @@ jobs:
   build:
     name: Build and try the package
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,10 +31,28 @@ jobs:
             || { echo "::error::the tag is $GITHUB_REF_NAME, the version $version"; exit 1; }
           grep -qF "## [$version]" CHANGELOG.md \
             || { echo "::error::CHANGELOG.md has no $version: see CONTRIBUTE.md"; exit 1; }
+      - name: Look for a full run of the tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+        run: |
+          # They ran for the pull request. Merging made another commit of it, with the same files.
+          commit=$(git rev-parse HEAD)
+          files() { gh api "$REPO/git/commits/$1" --jq .tree.sha; }
+          passed() {
+            gh api "$REPO/commits/$1/check-runs?per_page=100" --jq \
+              '[.check_runs[] | select(.conclusion == "success") | .name]
+                | contains(["Tests status", "macOS"])'
+          }
+          for tested in "$commit" $(gh api "$REPO/commits/$commit/pulls" --jq '.[].head.sha'); do
+            if [ "$(files "$tested")" = "$(files "$commit")" ] && [ "$(passed "$tested")" = true ]
+            then echo "They passed for $tested."; exit 0; fi
+          done
+          echo "::error::These files have not passed the full tests." \
+            "Start them with 'gh workflow run test.yml --ref main', then run this again."
+          exit 1
       - name: Write the release notes
         run: uvx git-cliff@2.14.2 --current --strip all -o notes.md
-      - run: uv sync --locked --extra lerobot --group cpu
-      - run: uv run --no-sync pytest -n auto
       - run: uv build --no-sources
       - run: uvx twine check --strict dist/*
       - name: Install the wheel by itself and start it
