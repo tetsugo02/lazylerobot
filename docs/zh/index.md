@@ -7,7 +7,7 @@
 ![在 episode 中移动，拖动两端进行裁剪，并把另一个 episode 标记为删除](images/demo.gif)
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 ## 能做什么

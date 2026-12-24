@@ -7,7 +7,7 @@ Linux か macOS と，[uv](https://docs.astral.sh/uv/) が必要です．Python 
 小さな合成 dataset を開きます．install は残りません．
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 ++space++ で再生し，一番下のバーの黄色い端を drag すると trim できます．++q++ で終了します．合成 dataset は，終了すると消えます．
@@ -17,7 +17,7 @@ uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
 === "見て，保存もする"
 
     ```bash
-    uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+    uv tool install "lazylerobot[lerobot]"
     ```
 
     LeRobot と PyTorch も入ります．Linux では数 GB になります．使うのは保存のときだけです．
@@ -25,7 +25,7 @@ uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
 === "見るだけ"
 
     ```bash
-    uv tool install git+https://github.com/tetsugo02/lazylerobot
+    uv tool install lazylerobot
     ```
 
     dataset を見ることと，編集の印を付けることができます．印は覚えているので，あとから LeRobot を加えて保存できます．
@@ -33,7 +33,7 @@ uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
 === "すでにある LeRobot の環境に入れる"
 
     ```bash
-    uv pip install git+https://github.com/tetsugo02/lazylerobot
+    uv pip install lazylerobot
     ```
 
     LeRobot 0.7 以上が `dataset` extra つきで入っている環境なら，そのまま保存できます．

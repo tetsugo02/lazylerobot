@@ -26,7 +26,6 @@
 
 すべての camera の映像を関節の curve と並べて再生し，episode の両端を drag して trim し，失敗した episode を消して保存できます．browser も server も port の転送も要りません．手元の PC でも SSH 先でも，同じように動きます．
 
-> [!NOTE]
 > 独立した project です．Hugging Face や LeRobot の team の公式 tool ではありません．
 
 ## 特徴
@@ -42,13 +41,13 @@
 Linux か macOS と，[uv](https://docs.astral.sh/uv/) が必要です．Python 3.12 以上がなければ，uv が用意します．まずは何も install せずに，小さな合成 dataset で試せます．
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 保存に必要なもの（LeRobot と PyTorch．大きめです）も含めて install します．
 
 ```bash
-uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+uv tool install "lazylerobot[lerobot]"
 lazylerobot path/to/dataset
 ```
 

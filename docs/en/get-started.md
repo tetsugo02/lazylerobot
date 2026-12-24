@@ -8,7 +8,7 @@ if it is missing.
 This opens a small synthetic dataset. It installs nothing permanently.
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 Press ++space++ to play, drag the yellow ends of the bar at the bottom to trim, and press ++q++ to
@@ -19,7 +19,7 @@ quit. The synthetic dataset is deleted when you quit.
 === "View and save"
 
     ```bash
-    uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+    uv tool install "lazylerobot[lerobot]"
     ```
 
     This includes LeRobot and PyTorch, which take several gigabytes on Linux. They are used for
@@ -28,7 +28,7 @@ quit. The synthetic dataset is deleted when you quit.
 === "View only"
 
     ```bash
-    uv tool install git+https://github.com/tetsugo02/lazylerobot
+    uv tool install lazylerobot
     ```
 
     You can look at datasets and mark edits. The marks are remembered, so you can add LeRobot and
@@ -37,7 +37,7 @@ quit. The synthetic dataset is deleted when you quit.
 === "Next to an existing LeRobot"
 
     ```bash
-    uv pip install git+https://github.com/tetsugo02/lazylerobot
+    uv pip install lazylerobot
     ```
 
     In an environment that has LeRobot 0.7 or newer with its `dataset` extra, saving works right

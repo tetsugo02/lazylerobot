@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/shared/images/icon.svg" width="128" alt="lazylerobot: a sleepy white robot head on yellow">
+  <img src="https://raw.githubusercontent.com/tetsugo02/lazylerobot/main/docs/shared/images/icon.svg" width="128" alt="lazylerobot: a sleepy white robot head on yellow">
 </p>
 
 <h1 align="center">lazylerobot</h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <b>English</b> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a>
+  <b>English</b> | <a href="https://github.com/tetsugo02/lazylerobot/blob/main/README.ja.md">日本語</a> | <a href="https://github.com/tetsugo02/lazylerobot/blob/main/README.zh-CN.md">简体中文</a>
   · Docs: <a href="https://tetsugo02.github.io/lazylerobot/en/">English</a> | <a href="https://tetsugo02.github.io/lazylerobot/ja/">日本語</a> | <a href="https://tetsugo02.github.io/lazylerobot/zh/">简体中文</a>
 </p>
 
@@ -19,16 +19,15 @@
   <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.12.json" alt="Python 3.12"></a>
   <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.13.json" alt="Python 3.13"></a>
   <a href="https://github.com/tetsugo02/lazylerobot/actions/workflows/test.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tetsugo02/lazylerobot/badges/python-3.14.json" alt="Python 3.14"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
+  <a href="https://github.com/tetsugo02/lazylerobot/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
-![Scrubbing through an episode, dragging both ends to trim it, and marking another for deletion](docs/shared/images/demo.gif)
+![Scrubbing through an episode, dragging both ends to trim it, and marking another for deletion](https://raw.githubusercontent.com/tetsugo02/lazylerobot/main/docs/shared/images/demo.gif)
 
 Watch every camera next to the joint curves, drag the ends of an episode to trim it, delete the
 takes that went wrong, and save. There is no browser, no server and no port to forward: it works
 the same on your own machine and over SSH.
 
-> [!NOTE]
 > This is an independent project. It is not affiliated with Hugging Face or the LeRobot team.
 
 ## Features
@@ -48,13 +47,13 @@ You need Linux or macOS, and [uv](https://docs.astral.sh/uv/), which gets Python
 you if it is missing. Try it on a small synthetic dataset, without installing anything:
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 Install it, with what saving needs (LeRobot and PyTorch, which are large):
 
 ```bash
-uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+uv tool install "lazylerobot[lerobot]"
 lazylerobot path/to/dataset
 ```
 
@@ -90,7 +89,7 @@ Deleting episodes renumbers those after them.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. See [CONTRIBUTE.md](CONTRIBUTE.md).
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTE.md](https://github.com/tetsugo02/lazylerobot/blob/main/CONTRIBUTE.md).
 
 ## Thanks
 
@@ -102,4 +101,4 @@ Unicode placeholders.
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](https://github.com/tetsugo02/lazylerobot/blob/main/LICENSE)
