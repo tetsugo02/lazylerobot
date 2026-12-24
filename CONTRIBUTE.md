@@ -1,6 +1,8 @@
 # Contributing to lazylerobot
 
-Thank you for helping. Bug reports, ideas, translations and code are all welcome.
+Thank you for helping. Bug reports, ideas, translations and code are all welcome. Everyone who takes
+part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md). Please report vulnerabilities
+[privately](SECURITY.md).
 
 ## Report a bug
 
@@ -93,11 +95,12 @@ These commands add Zensical to `.venv` and leave the rest as it is.
 1. For anything larger than a small fix, open an issue first, so that we can agree on the
    direction.
 2. Keep a pull request to one topic. Add a test that fails without your change.
-3. Write commit messages in English, as
+3. Give it a title in English that follows
    [Conventional Commits](https://www.conventionalcommits.org): `feat: …`, `fix: …`, `docs: …`.
-   The changelog is made from their first lines, so say there what changes for users, and explain
-   the rest below. Mark changes that break something with a `BREAKING CHANGE: …` line at the end.
-   Before merging, fold fixes to your own new code into the commit that added it.
+   Pull requests are squashed into one commit. The title becomes its message and a line of the
+   changelog, so say there what changes for users. Add a `!`, as in `feat!: …`, when it breaks
+   something.
+4. The tests, the documentation and the title have to pass before it can be merged.
 
 Contributions are made under the [Apache-2.0](LICENSE) license of the project.
 
@@ -106,14 +109,22 @@ Contributions are made under the [Apache-2.0](LICENSE) license of the project.
 For maintainers. The version is in `pyproject.toml` only.
 
 ```bash
-git switch main && git pull                                   # the tests have to be green
+git switch main && git pull && git switch -c release-X.Y.Z
 uv version X.Y.Z
 uvx git-cliff@2.14.2 --tag vX.Y.Z -o CHANGELOG.md             # read it through
 git commit -am "chore(release): vX.Y.Z"
-git tag -a vX.Y.Z -m "lazylerobot X.Y.Z"
-git push origin main vX.Y.Z
+git push -u origin release-X.Y.Z && gh pr create --fill
 ```
 
-`.github/workflows/release.yml` then checks that the tag, the version and the changelog agree, builds
-and tries the package, uploads it to [PyPI](https://pypi.org/project/lazylerobot/), and makes a GitHub
+The name of the branch matters: `release-` makes all tests run. Do not merge anything else before
+this one. When it is merged:
+
+```bash
+git switch main && git pull
+git tag -a vX.Y.Z -m "lazylerobot X.Y.Z"
+git push origin vX.Y.Z
+```
+
+`.github/workflows/release.yml` then checks that the tag, the version and the changelog agree and
+that these files have passed all tests, builds and tries the package, uploads it to [PyPI](https://pypi.org/project/lazylerobot/), and makes a GitHub
 release with the notes for this version. A version that is on PyPI cannot be uploaded again.
