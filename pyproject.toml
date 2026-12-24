@@ -1,0 +1,80 @@
+[project]
+name = "lazylerobot"
+version = "0.1.0"
+description = "View and edit LeRobot datasets in your terminal: video, joint curves, trimming."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "tetsugo", email = "tetsugou2002@gmail.com" }]
+requires-python = ">=3.12"
+keywords = ["lerobot", "robotics", "dataset", "tui", "terminal"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Typing :: Typed",
+]
+dependencies = [
+    "av>=15.0.0",
+    "numpy>=2.0.0",
+    "pillow>=11.0.0",
+    "pyarrow>=21.0.0",
+    "textual>=8.0.0",
+]
+
+[project.optional-dependencies]
+# Needed to save: episodes are deleted and tasks changed by LeRobot itself.
+lerobot = ["lerobot[dataset]>=0.7"]
+
+[project.scripts]
+lazylerobot = "lazylerobot.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.8.15,<1"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15",
+    "pytest>=8.3",
+    "pytest-asyncio>=1.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.11",
+]
+# CPU wheels for developing and CI; not part of the published package.
+cpu = ["torch", "torchvision"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ANN", "RUF"]
+ignore = ["ANN401", "RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+strict = true
+packages = ["lazylerobot"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["pyarrow.*", "lerobot.*", "pandas.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
