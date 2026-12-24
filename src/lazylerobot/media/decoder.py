@@ -37,7 +37,7 @@ class VideoSource:
         self._video, self._fps = video, fps
         self._container = av.open(str(video.path))
         self._stream = self._container.streams.video[0]
-        self._stream.thread_type = "AUTO"
+        self._stream.codec_context.thread_type = "AUTO"
         self._frames: Iterator[av.VideoFrame] = iter(())
         self._last: av.VideoFrame | None = None
 
