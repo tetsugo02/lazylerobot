@@ -30,6 +30,10 @@ dependencies = [
 # Needed to save: episodes are deleted and tasks changed by LeRobot itself.
 lerobot = ["lerobot[dataset]>=0.7"]
 
+[project.urls]
+Repository = "https://github.com/tetsugo02/lazylerobot"
+Issues = "https://github.com/tetsugo02/lazylerobot/issues"
+
 [project.scripts]
 lazylerobot = "lazylerobot.cli:main"
 
