@@ -6,6 +6,25 @@ with [git-cliff](https://git-cliff.org); do not edit it by hand.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.0) - 2026-12-24
+
+### Breaking Changes
+
+- **tools**: the carry_over method of plugins gets a list of source datasets, and returns nothing ([`ffa5564`](https://github.com/tetsugo02/lazylerobot/commit/ffa556490ffa8ba5bf124c65891e7e513fa0e1f6))
+
+### Features
+
+- **editing**: change the task of many episodes at once with T ([`10e732d`](https://github.com/tetsugo02/lazylerobot/commit/10e732d3b8cc145a664f083915e1c78cb4dc2b25))
+- **tools**: merge, split and all other operations of lerobot-edit-dataset ([`ffa5564`](https://github.com/tetsugo02/lazylerobot/commit/ffa556490ffa8ba5bf124c65891e7e513fa0e1f6))
+
+### Documentation
+
+- describe the tools in English, Japanese and Chinese ([`57987dd`](https://github.com/tetsugo02/lazylerobot/commit/57987ddaf465aa5734ede69a1c0fee7f898a5c15))
+
+### CI & Maintenance
+
+- make the changelog and the release notes from the commits ([`332aba9`](https://github.com/tetsugo02/lazylerobot/commit/332aba9faa0d8e7443eb638aa3808a3a06b06548))
+
 ## [0.1.0](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.1.0) - 2026-12-24
 
 ### Features
