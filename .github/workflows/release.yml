@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    name: Build and try the package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+      - name: Compare the tag, the version and the changelog
+        run: |
+          version=$(uv version --short)
+          test "$GITHUB_REF_NAME" = "v$version" \
+            || { echo "::error::the tag is $GITHUB_REF_NAME, the version $version"; exit 1; }
+          awk -v heading="## $version " \
+            'index($0, heading) == 1 {found = 1; next} /^## / {found = 0} found' \
+            CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "::error::nothing in CHANGELOG.md for $version"; exit 1; }
+      - run: uv sync --locked --extra lerobot --group cpu
+      - run: uv run --no-sync pytest -n auto
+      - run: uv build --no-sources
+      - run: uvx twine check --strict dist/*
+      - name: Install the wheel by itself and start it
+        run: uvx --isolated --from dist/*.whl lazylerobot --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md
+
+  pypi:
+    name: Upload to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/lazylerobot/
+    permissions:
+      id-token: write # PyPI trusts this workflow; there is no token to keep.
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github:
+    name: Make the GitHub release
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files/
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/package/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file files/notes/notes.md

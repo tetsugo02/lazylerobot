@@ -7,7 +7,7 @@
 下面的命令会打开一个小型合成数据集，不会永久安装任何东西。
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 按 ++space++ 播放，拖动底部进度条的黄色端点进行裁剪，按 ++q++ 退出。退出后，合成数据集会被删除。
@@ -17,7 +17,7 @@ uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
 === "查看并保存"
 
     ```bash
-    uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+    uv tool install "lazylerobot[lerobot]"
     ```
 
     会一并安装 LeRobot 和 PyTorch，在 Linux 上需要数 GB 空间。它们只在保存时使用。
@@ -25,7 +25,7 @@ uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
 === "只查看"
 
     ```bash
-    uv tool install git+https://github.com/tetsugo02/lazylerobot
+    uv tool install lazylerobot
     ```
 
     可以查看数据集和标记修改。标记会被记住，以后装上 LeRobot 就能保存。
@@ -33,7 +33,7 @@ uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
 === "装进已有的 LeRobot 环境"
 
     ```bash
-    uv pip install git+https://github.com/tetsugo02/lazylerobot
+    uv pip install lazylerobot
     ```
 
     如果环境中已有 LeRobot 0.7 或更高版本，并且带有 `dataset` extra，就可以直接保存。

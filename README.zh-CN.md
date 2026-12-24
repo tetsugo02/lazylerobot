@@ -26,7 +26,6 @@
 
 一边播放所有相机的画面，一边对照关节曲线；拖动 episode 的两端进行裁剪，删掉失败的录制，然后保存。不需要浏览器，不需要服务器，也不用转发端口：在本机和通过 SSH 使用，体验完全一样。
 
-> [!NOTE]
 > 这是一个独立项目，与 Hugging Face 及 LeRobot 团队没有隶属关系。
 
 ## 特点
@@ -42,13 +41,13 @@
 需要 Linux 或 macOS，以及 [uv](https://docs.astral.sh/uv/)。如果没有 Python 3.12 或更高版本，uv 会自动准备。先用一个小型合成数据集试试，无需安装：
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 安装时一并装上保存所需的组件（LeRobot 和 PyTorch，体积较大）：
 
 ```bash
-uv tool install "lazylerobot[lerobot] @ git+https://github.com/tetsugo02/lazylerobot"
+uv tool install "lazylerobot[lerobot]"
 lazylerobot path/to/dataset
 ```
 

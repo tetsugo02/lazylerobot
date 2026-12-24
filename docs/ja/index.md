@@ -7,7 +7,7 @@
 ![episode の中を移動し，両端を drag して trim し，別の episode に削除の印を付ける様子](images/demo.gif)
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 ## できること

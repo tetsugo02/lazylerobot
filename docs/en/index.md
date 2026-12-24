@@ -9,7 +9,7 @@ the same on your own machine and over SSH.
 ![Scrubbing through an episode, dragging both ends to trim it, and marking another for deletion](images/demo.gif)
 
 ```bash
-uvx --from git+https://github.com/tetsugo02/lazylerobot lazylerobot --demo
+uvx lazylerobot --demo
 ```
 
 ## What it does

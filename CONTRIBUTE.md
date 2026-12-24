@@ -93,3 +93,15 @@ These commands add Zensical to `.venv` and leave the rest as it is.
 4. Add a line to `CHANGELOG.md` for changes that users will notice.
 
 Contributions are made under the [Apache-2.0](LICENSE) license of the project.
+
+## Make a release
+
+For maintainers. The version is in `pyproject.toml` only.
+
+1. Set it with `uv version X.Y.Z`, and give the entries in `CHANGELOG.md` a heading `## X.Y.Z - DATE`.
+2. Merge that to `main`, and wait for the tests.
+3. Push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+`.github/workflows/release.yml` checks that the tag, the version and the changelog agree, builds and
+tries the package, uploads it to [PyPI](https://pypi.org/project/lazylerobot/), and makes a GitHub
+release. A version that is on PyPI cannot be uploaded again.
