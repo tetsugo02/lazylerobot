@@ -1,0 +1,15 @@
+INHERIT: docs/base.yml
+site_description: LeRobot の dataset を terminal の中で見て trim する
+docs_dir: docs/ja
+site_dir: site/ja
+site_url: https://tetsugo02.github.io/lazylerobot/ja/
+theme:
+  language: ja
+nav:
+  - ホーム: index.md
+  - はじめに: get-started.md
+  - 見る・編集する: editing.md
+  - 保存: saving.md
+  - terminal と SSH: terminals.md
+  - 自分の recorder に対応する: recorders.md
+  - 困ったとき: troubleshooting.md

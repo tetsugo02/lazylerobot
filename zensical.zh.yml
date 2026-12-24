@@ -1,0 +1,15 @@
+INHERIT: docs/base.yml
+site_description: 在终端里查看和裁剪 LeRobot 数据集
+docs_dir: docs/zh
+site_dir: site/zh
+site_url: https://tetsugo02.github.io/lazylerobot/zh/
+theme:
+  language: zh
+nav:
+  - 首页: index.md
+  - 快速上手: get-started.md
+  - 查看与编辑: editing.md
+  - 保存: saving.md
+  - 终端与 SSH: terminals.md
+  - 适配你的录制工具: recorders.md
+  - 疑难解答: troubleshooting.md

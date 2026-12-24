@@ -1,0 +1,16 @@
+/* The colours of the icon: its orange on white, its yellow on black. */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #a85a00;
+  --md-accent-fg-color: #c96f00;
+  --md-typeset-a-color: #a85a00;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #ffd21e;
+  --md-accent-fg-color: #ff9d00;
+  --md-typeset-a-color: #ffd21e;
+}
+
+.md-typeset img {
+  border-radius: 6px;
+}

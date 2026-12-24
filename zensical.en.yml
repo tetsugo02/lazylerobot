@@ -1,0 +1,15 @@
+INHERIT: docs/base.yml
+site_description: View and edit LeRobot datasets in your terminal
+docs_dir: docs/en
+site_dir: site/en
+site_url: https://tetsugo02.github.io/lazylerobot/en/
+theme:
+  language: en
+nav:
+  - Home: index.md
+  - Get started: get-started.md
+  - View and edit: editing.md
+  - Saving: saving.md
+  - Terminals and SSH: terminals.md
+  - Support your recorder: recorders.md
+  - Troubleshooting: troubleshooting.md

@@ -8,3 +8,11 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Documentation: the built site, and what scripts/docs.py copies from docs/shared/
+/site/
+/.cache/
+/docs/*/images/
+/docs/*/stylesheets/
+!/docs/shared/images/
+!/docs/shared/stylesheets/

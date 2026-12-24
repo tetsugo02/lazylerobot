@@ -1,0 +1,63 @@
+# Settings shared by every language. Each language's file (zensical.en.yml and so on) inherits
+# this one and sets its own directories, address, language and navigation.
+# Build all of them with: uv run --only-group docs python scripts/docs.py build
+site_name: lazylerobot
+site_author: tetsugo
+repo_name: tetsugo02/lazylerobot
+repo_url: https://github.com/tetsugo02/lazylerobot
+theme:
+  name: material
+  logo: images/icon.svg
+  favicon: images/favicon.png
+  features:
+    - content.code.copy
+    - navigation.footer
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: lucide/moon
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: lucide/sun
+        name: Light mode
+extra:
+  # The links are relative to the root of the current language, so the languages have to be
+  # built side by side under site/.
+  alternate:
+    - name: English
+      link: ../en/
+      lang: en
+    - name: 日本語
+      link: ../ja/
+      lang: ja
+    - name: 简体中文
+      link: ../zh/
+      lang: zh
+extra_css:
+  - stylesheets/extra.css
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - toc:
+      permalink: true
+plugins:
+  - search

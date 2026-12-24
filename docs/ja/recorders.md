@@ -1,0 +1,47 @@
+# 自分の recorder に対応する
+
+dataset を記録する program の中には，episode ごとの label など，独自の file を dataset と一緒に書くものがあります．LeRobot はその file を知らないので，episode を削除したり trim したりすると，中身が合わなくなります．plugin を使うと，編集に合わせて直せます．
+
+[roboloom](https://github.com/tetsugo02/roboloom) には対応済みです．`meta/roboloom.json`，`meta/roboloom_config/`，`meta/roboloom_episodes.jsonl` を引き継ぎ，記録を新しい episode の番号に合わせます．
+
+## plugin を書く
+
+plugin は，名前と2つの method を持つ class です．
+
+```python
+from collections.abc import Sequence
+from pathlib import Path
+
+from lazylerobot.plugins.base import KeptEpisode
+
+
+class MyRecorderPlugin:
+    name = "my recorder"
+
+    def detect(self, root: Path) -> bool:
+        """Does this dataset have the recorder's files?"""
+        return (root / "meta/labels.txt").is_file()
+
+    def carry_over(self, source: Path, target: Path, kept: Sequence[KeptEpisode]) -> list[str]:
+        """Write the files into the new dataset; return their paths in it."""
+        labels = (source / "meta/labels.txt").read_text().splitlines()
+        lines = [labels[episode.source] for episode in kept]
+        (target / "meta/labels.txt").write_text("\n".join(lines) + "\n")
+        return ["meta/labels.txt"]
+```
+
+`detect` は，その dataset に recorder の file があるかを返します．`carry_over` は，新しい dataset に file を書き，その path を返します．
+
+`kept` には，新しい dataset の episode が順に1つずつ入っています．
+
+| field | 内容 |
+|---|---|
+| `source` | 編集前の episode の番号 |
+| `index` | 編集後の番号 |
+| `start`，`end` | 残した frame の範囲（`end` は含まない） |
+| `trimmed` | frame を切ったかどうか |
+| `task` | 新しい task．変えていなければ `None` |
+
+`carry_over` は，ほかの処理がすべて終わったあと，確認の前に呼ばれます．読むのは `source` から，書くのは `target` だけにしてください．
+
+今のところ，plugin は lazylerobot の一部です．class を `src/lazylerobot/plugins/` に置き，その instance（例：`MyRecorderPlugin()`）を同じ場所の `__init__.py` の `PLUGINS` に加えて，[pull request](https://github.com/tetsugo02/lazylerobot/blob/main/CONTRIBUTE.md) を送ってください．[roboloom 用の plugin](https://github.com/tetsugo02/lazylerobot/blob/main/src/lazylerobot/plugins/roboloom.py) が，そのまま見本になります．
