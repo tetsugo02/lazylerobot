@@ -25,6 +25,7 @@ PLAYHEAD_LINE = Style.parse("#ffffff on #37474f")
 KEPT = Style.parse("#26a69a")
 HANDLE = Style.parse("bold #ffca28")
 CUT = Style.parse("#5f6368")
+EXPLANATION = Style.parse("italic #b0bec5")
 TRACK = Style.parse("#78909c")
 
 _DOTS = np.array([[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]])
@@ -90,9 +91,11 @@ class TimelineWidget(Widget):
     def handle_at(self, x: float, y: float) -> Handle:
         return "playhead"
 
-    def is_kept(self, column: int) -> bool:
-        first, last = self.scale.column(self.kept[0]), self.scale.column(self.kept[1] - 1)
-        return first <= column <= last and not self.deleted
+    def kept_columns(self) -> range:
+        if self.deleted:
+            return range(0)
+        scale = self.scale
+        return range(scale.column(self.kept[0]), scale.column(self.kept[1] - 1) + 1)
 
     def _move(self, event: events.MouseEvent, done: bool) -> None:
         if self._dragged is not None:
@@ -131,7 +134,7 @@ class ScrubBar(TimelineWidget):
     """Two rows: the playhead above, the kept range with its two ends below."""
 
     DEFAULT_CSS = "ScrubBar { height: 2; }"
-    REACH = 1.5
+    REACH = 2.5
     """Columns around an end of the range within which it is grabbed."""
 
     def handle_at(self, x: float, y: float) -> Handle:
@@ -143,21 +146,38 @@ class ScrubBar(TimelineWidget):
             return "playhead"
         return "start" if start <= end else "end"
 
+    def _explanation(self) -> str:
+        if self.deleted:
+            return ""
+        start, end = self.kept
+        if (start, end) == (0, self.frames):
+            return " drag the yellow ends to trim, or press i / o "
+        return (
+            f" keeps {start}-{end - 1}, trims {self.frames - end + start} of {self.frames} frames "
+        )
+
     def render_line(self, y: int) -> Strip:
         width, scale = self.size.width, self.scale
         if width < 1 or y > 1:
             return Strip.blank(width)
         first, last = scale.column(self.kept[0]), scale.column(self.kept[1] - 1)
         cells: list[Segment] = []
+        text = self._explanation() if y == 1 else ""
+        room = last - first - 5
+        text = text if len(text) <= room else ""
+        begin = first + 3 + (room - len(text)) // 2
+        here, kept_columns = scale.column(self.playhead), self.kept_columns()
         for column in range(width):
-            kept = self.is_kept(column)
-            if y == 0:
-                here = column == scale.column(self.playhead)
-                cells.append(
-                    Segment("●", PLAYHEAD) if here else Segment("─", TRACK if kept else CUT)
-                )
+            kept = column in kept_columns
+            if begin <= column < begin + len(text):
+                cells.append(Segment(text[column - begin], EXPLANATION))
+            elif y == 0:
+                if column == here:
+                    cells.append(Segment("●", PLAYHEAD))
+                else:
+                    cells.append(Segment("─", TRACK if kept else CUT))
             elif column in (first, last) and not self.deleted:
-                cells.append(Segment("┃", HANDLE))
+                cells.append(Segment("█", HANDLE))
             else:
                 cells.append(Segment("━", KEPT) if kept else Segment("░", CUT))
         return Strip(cells, width).simplify().apply_style(self.rich_style)
@@ -204,10 +224,11 @@ class CurvePanel(TimelineWidget):
         self._cells: tuple[tuple[int, int], npt.NDArray[np.int64], npt.NDArray[np.int64]] | None = (
             None
         )
+        self._drawn: tuple[object, list[Strip]] | None = None
         self._styles = [Style.parse(colour) for colour in COLOURS]
 
     def set_curves(self, curves: Sequence[Curve]) -> None:
-        self._curves, self._cells = curves, None
+        self._curves, self._cells, self._drawn = curves, None, None
         self.refresh()
 
     def _draw_cells(
@@ -241,18 +262,28 @@ class CurvePanel(TimelineWidget):
             return Strip.blank(width)
         if y == 0:
             return self._legend(width)
-        codes, owner = self._draw_cells(width, height)
         if y > height:
             return Strip.blank(width)
+        # The curves are drawn once; only the line at the playhead moves over them.
+        state = (width, height, self.kept, self.deleted)
+        if self._drawn is None or self._drawn[0] != state:
+            self._drawn = (state, self._draw_strips(width, height))
+        strip = self._drawn[1][y - 1]
         here = self.scale.column(self.playhead)
-        cells = []
-        for column in range(width):
-            code = int(codes[y - 1, column])
-            text = chr(0x2800 + code) if code else " "
-            style = self._styles[int(owner[y - 1, column]) % len(self._styles)]
-            if not self.is_kept(column):
-                style = CUT
-            if column == here:
-                text, style = (text, PLAYHEAD_LINE) if code else ("│", PLAYHEAD_LINE)
-            cells.append(Segment(text, style))
-        return Strip(cells, width).simplify().apply_style(self.rich_style)
+        code = int(self._draw_cells(width, height)[0][y - 1, here])
+        line = Strip([Segment(chr(0x2800 + code) if code else "│", PLAYHEAD_LINE)], 1)
+        return Strip.join([strip.crop(0, here), line, strip.crop(here + 1, width)])
+
+    def _draw_strips(self, width: int, height: int) -> list[Strip]:
+        codes, owner = self._draw_cells(width, height)
+        kept, base, strips = self.kept_columns(), self.rich_style, []
+        for row_codes, row_owner in zip(codes.tolist(), owner.tolist(), strict=True):
+            cells = [
+                Segment(
+                    chr(0x2800 + code) if code else " ",
+                    self._styles[number % len(self._styles)] if column in kept else CUT,
+                )
+                for column, (code, number) in enumerate(zip(row_codes, row_owner, strict=True))
+            ]
+            strips.append(Strip(cells, width).simplify().apply_style(base))
+        return strips

@@ -92,7 +92,6 @@ class Painting:
     """A set of frames, ready to be shown."""
 
     frames: FrameSet
-    boxes: Mapping[str, Box]
     encoded: Mapping[str, kitty.Encoded]
     blocks: Mapping[str, list[list[Segment]]]
 
@@ -106,8 +105,8 @@ class VideoPanel(Widget):
         self.terminal = terminal
         self._cameras: Sequence[tuple[str, Size]] = ()
         self._boxes: dict[str, Box] = {}
-        self._rows: dict[str, tuple[Box, list[list[Segment]]]] = {}
-        """What is shown for each camera, and the box it was made for."""
+        self._rows: dict[str, tuple[Size, list[list[Segment]]]] = {}
+        """What is shown for each camera, and the columns and rows it was made for."""
         self._errors: Mapping[str, str] = {}
         self._ids: dict[str, list[int]] = {}
 
@@ -163,32 +162,33 @@ class VideoPanel(Widget):
             sizes[key] = (max(16, round(width * factor)), max(16, round(height * factor)))
         return sizes
 
-    def paint(self, frames: FrameSet, boxes: Mapping[str, Box]) -> Painting:
+    def cells(self) -> dict[str, Size]:
+        return {key: (box.columns, box.rows) for key, box in self._boxes.items()}
+
+    def paint(self, frames: FrameSet) -> Painting:
         """Prepare pictures for showing. Slow, and safe to call from another thread."""
         if self.terminal.images == "blocks":
             blocks = {key: half_blocks(picture) for key, picture in frames.pictures.items()}
-            return Painting(frames, boxes, {}, blocks)
-        encoded = {k: kitty.encode(p, self.terminal.transfer) for k, p in frames.pictures.items()}
-        return Painting(frames, boxes, encoded, {})
+            return Painting(frames, {}, blocks)
+        transfer, colours = self.terminal.transfer, frames.request.colours
+        encoded = {k: kitty.encode(p, transfer, colours) for k, p in frames.pictures.items()}
+        return Painting(frames, encoded, {})
 
     def show(self, painting: Painting) -> str:
         """Show a painting; returns what has to be sent to the terminal before that."""
-        codes = ""
+        codes, cells = "", painting.frames.request.cells
         for key, blocks in painting.blocks.items():
-            self._rows[key] = (painting.boxes[key], blocks)
+            self._rows[key] = (cells[key], blocks)
         for key, picture in painting.encoded.items():
-            box, ids = painting.boxes[key], self._ids.get(key)
+            (columns, rows), ids = cells[key], self._ids.get(key)
             if ids is None:
                 continue
             ids.reverse()
-            codes += kitty.show(ids[0], picture, box.columns, box.rows)
+            codes += kitty.show(ids[0], picture, columns, rows)
             style = Style(color=Color.from_rgb(*kitty.colour(ids[0])))
             self._rows[key] = (
-                box,
-                [
-                    [Segment(cell, style) for cell in kitty.placeholders(row, box.columns)]
-                    for row in range(box.rows)
-                ],
+                (columns, rows),
+                [[Segment(kitty.placeholders(row, columns), style)] for row in range(rows)],
             )
         for key in painting.frames.errors:
             self._rows.pop(key, None)
@@ -218,7 +218,7 @@ class VideoPanel(Widget):
                 cells.append(Segment(name[: box.columns].ljust(box.columns), LABEL))
                 continue
             shown = self._rows.get(key)
-            if shown is not None and (shown[0].columns, shown[0].rows) == (box.columns, box.rows):
+            if shown is not None and shown[0] == (box.columns, box.rows):
                 cells.extend(shown[1][row])
                 continue
             text = self._errors.get(key, "") if row == 0 else ""

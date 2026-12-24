@@ -90,7 +90,7 @@ class ChannelDialog(ModalScreen[list[Channel] | None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "close", "Done", priority=True),  # the list would toggle with it
         ("escape,c", "close", "Done"),
-        ("n", "none", "None"),
+        ("a", "toggle_all", "All / none"),
     ]
 
     def __init__(self, channels: Sequence[Channel], chosen: Sequence[Channel]) -> None:
@@ -99,13 +99,18 @@ class ChannelDialog(ModalScreen[list[Channel] | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Static("Curves to show: space to choose, n for none, enter when done")
+            yield Static("Curves to show\nspace: choose   a: all / none   enter: done")
             yield SelectionList[int](
                 *((c.label, n, c in self._chosen) for n, c in enumerate(self._channels))
             )
 
-    def action_none(self) -> None:
-        self.query_one(SelectionList).deselect_all()
+    def action_toggle_all(self) -> None:
+        """Choose everything, or nothing when everything is chosen already."""
+        choices = self.query_one(SelectionList)
+        if len(choices.selected) == len(self._channels):
+            choices.deselect_all()
+        else:
+            choices.select_all()
 
     def action_close(self) -> None:
         chosen = set(self.query_one(SelectionList).selected)

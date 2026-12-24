@@ -14,6 +14,7 @@ import numpy.typing as npt
 from PIL import Image
 
 from lazylerobot.dataset.reader import Dataset, Episode, VideoSlice
+from lazylerobot.media.kitty import Colours
 
 RGB = npt.NDArray[np.uint8]
 Size = tuple[int, int]
@@ -93,6 +94,9 @@ class FrameRequest:
     frame: int
     sizes: Mapping[str, Size]
     """The size to decode to, for each camera."""
+    cells: Mapping[str, Size]
+    """The columns and rows each picture will cover."""
+    colours: Colours = Colours.EXACT
 
 
 @dataclass(frozen=True)

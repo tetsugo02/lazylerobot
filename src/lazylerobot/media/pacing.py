@@ -1,30 +1,56 @@
-"""Send pictures no faster than the terminal shows them, and as sharp as that allows."""
+"""Send pictures no faster than the terminal shows them, and as good as that allows."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from lazylerobot.media.kitty import Colours
+
+
+@dataclass(frozen=True)
+class Quality:
+    scale: float
+    colours: Colours
+
+
+SHARP = Quality(1.0, Colours.EXACT)
+MOVING = (
+    Quality(1.0, Colours.FINE),
+    Quality(1.0, Colours.PALETTE),
+    Quality(0.7, Colours.PALETTE),
+    Quality(0.5, Colours.PALETTE),
+)
+"""For pictures that move, best first. Below the last, fewer pictures are shown instead:
+a picture that cannot be recognised is of no use."""
 
 
 @dataclass
 class Pacer:
     """One picture is under way at a time; the terminal's answer says it has arrived.
 
-    How long that takes, beyond the round trip of an empty message, sets the resolution
-    of moving pictures.
+    How long that takes, beyond the round trip of an empty message, sets the quality of
+    moving pictures.
     """
 
-    target: float = 1 / 15
-    """Seconds a moving picture may take."""
-    smallest: float = 0.2
+    slow: float = 0.12
+    """Seconds for one picture beyond which the next ones are made smaller."""
+    fast: float = 0.05
+    patience: int = 10
+    """Fast pictures in a row before a better quality is tried again."""
     timeout: float = 1.0
     unanswered_interval: float = 0.1
     """Seconds between pictures for a terminal that never answers."""
 
-    scale: float = 1.0
     round_trip: float | None = None
     """Measured before the first picture, since pictures take time of their own."""
+    level: int = 0
+    _fast_ones: int = 0
     _sent: float | None = None
     _answers: bool | None = None
+
+    @property
+    def quality(self) -> Quality:
+        return MOVING[self.level]
 
     def ready(self, now: float) -> bool:
         if self._sent is None:
@@ -46,7 +72,8 @@ class Pacer:
         took, self._sent, self._answers = now - self._sent, None, True
         self.round_trip = took if self.round_trip is None else min(self.round_trip, took)
         sending = took - self.round_trip
-        if sending > self.target * 1.5:
-            self.scale = max(self.smallest, self.scale * 0.7)
-        elif sending < self.target * 0.6:
-            self.scale = min(1.0, self.scale * 1.1)
+        self._fast_ones = self._fast_ones + 1 if sending < self.fast else 0
+        if sending > self.slow:
+            self.level = min(len(MOVING) - 1, self.level + 1)
+        elif self._fast_ones >= self.patience:
+            self.level, self._fast_ones = max(0, self.level - 1), 0

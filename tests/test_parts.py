@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import base64
+import io
+import re
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from lazylerobot.dataset.reader import Dataset, DatasetError
 from lazylerobot.media import kitty
 from lazylerobot.media.decoder import VideoSource
-from lazylerobot.media.kitty import Transfer
-from lazylerobot.media.pacing import Pacer
+from lazylerobot.media.kitty import Colours, Transfer
+from lazylerobot.media.pacing import MOVING, Pacer
 from lazylerobot.media.terminal import interpret
 from lazylerobot.tui.timeline import Scale
 from lazylerobot.tui.video import arrange
@@ -48,12 +52,12 @@ def test_moving_pictures_adapt_to_the_link() -> None:
         assert not pacer.ready(now)
         now += 0.5
         pacer.answered(now)
-    assert pacer.scale == pacer.smallest
+    assert pacer.quality.scale == 0.5  # never too small to recognise
     for _ in range(40):
         pacer.sent(now)
         now += 0.03
         pacer.answered(now)
-    assert pacer.scale == 1.0
+    assert pacer.quality == MOVING[0]
 
 
 def test_a_terminal_that_never_answers_still_gets_pictures() -> None:
@@ -79,18 +83,19 @@ def test_pictures_do_not_overlap(count: int) -> None:
         taken |= cells
 
 
-def test_a_sent_picture_is_whole() -> None:
-    import base64
-    import re
-    import zlib
-
-    picture = np.random.default_rng(0).integers(0, 255, (60, 80, 3), dtype=np.uint8)
-    codes = kitty.show(7, kitty.encode(picture, Transfer.DIRECT), 20, 10)
+@pytest.mark.parametrize(
+    ("colours", "tolerance"), [(Colours.EXACT, 0), (Colours.FINE, 2), (Colours.PALETTE, 40)]
+)
+def test_a_sent_picture_is_whole(colours: Colours, tolerance: int) -> None:
+    x, y = np.meshgrid(np.arange(160), np.arange(120))
+    picture = np.stack([x, y * 2, x // 2 + y], axis=2).astype(np.uint8)
+    codes = kitty.show(7, kitty.encode(picture, Transfer.DIRECT, colours), 20, 10)
     parts = re.findall(r"\x1b_G([^;]*);([^\x1b]*)\x1b\\", codes)
     assert all(len(payload) <= kitty.CHUNK for _, payload in parts)
-    assert "m=1" in parts[0][0] and "m=0" in parts[-1][0]
-    data = zlib.decompress(base64.b64decode("".join(payload for _, payload in parts)))
-    np.testing.assert_array_equal(np.frombuffer(data, np.uint8).reshape(60, 80, 3), picture)
+    assert parts[0][0].endswith("m=1") == (len(parts) > 1)
+    data = base64.b64decode("".join(payload for _, payload in parts))
+    received = np.asarray(Image.open(io.BytesIO(data)).convert("RGB")).astype(int)
+    assert np.abs(received - picture).max() <= tolerance
 
 
 def test_frames_are_the_same_in_any_order(original: Path) -> None:

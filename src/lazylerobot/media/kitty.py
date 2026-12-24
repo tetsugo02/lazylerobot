@@ -9,9 +9,9 @@ and replaced like the rest of the screen.
 from __future__ import annotations
 
 import base64
+import io
 import os
 import tempfile
-import zlib
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy.typing as npt
+from PIL import Image
 
 PLACEHOLDER = "\U0010eeee"
 CHUNK = 4096
@@ -28,7 +29,7 @@ TEMPORARY_PREFIX = "tty-graphics-protocol-lazylerobot-"
 
 class Transfer(Enum):
     DIRECT = "direct"
-    """Compressed, through the terminal: works over SSH."""
+    """As PNG, through the terminal: works over SSH."""
     FILE = "file"
     """Through a temporary file: fast, but the terminal must be on this machine."""
 
@@ -341,6 +342,16 @@ def command(control: str, payload: str = "") -> str:
     return f"\x1b_G{control};{payload}\x1b\\"
 
 
+class Colours(Enum):
+    """How exactly colours are sent. Pictures that move need not be exact to look good."""
+
+    EXACT = "exact"
+    FINE = "fine"
+    """Off by 2 of 255 at most, for about three quarters of the size."""
+    PALETTE = "palette"
+    """256 colours, for less than a third of the size."""
+
+
 @dataclass(frozen=True)
 class Encoded:
     """A picture ready to be sent; the slow part, done away from the screen's thread."""
@@ -351,12 +362,18 @@ class Encoded:
     transfer: Transfer
 
 
-def encode(picture: Picture, transfer: Transfer) -> Encoded:
+def encode(picture: Picture, transfer: Transfer, colours: Colours = Colours.EXACT) -> Encoded:
     height, width = picture.shape[:2]
-    data = picture.tobytes()
-    if transfer is Transfer.DIRECT:
-        data = zlib.compress(data, 1)
-    return Encoded(width, height, data, transfer)
+    if transfer is Transfer.FILE:
+        return Encoded(width, height, picture.tobytes(), transfer)
+    if colours is Colours.FINE:
+        picture = picture & 0xFC | 0x02
+    image = Image.fromarray(picture)
+    if colours is Colours.PALETTE:
+        image = image.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", compress_level=1)
+    return Encoded(width, height, buffer.getvalue(), transfer)
 
 
 def show(image_id: int, picture: Encoded, columns: int, rows: int) -> str:
@@ -364,21 +381,19 @@ def show(image_id: int, picture: Encoded, columns: int, rows: int) -> str:
 
     An id sent again replaces the picture it had before.
     """
-    control = (
-        f"a=T,U=1,q=2,f=24,s={picture.width},v={picture.height},"
-        f"i={image_id},p=1,c={columns},r={rows}"
-    )
+    control = f"a=T,U=1,q=2,i={image_id},p=1,c={columns},r={rows}"
     if picture.transfer is Transfer.FILE:
         handle, path = tempfile.mkstemp(prefix=TEMPORARY_PREFIX)
         with os.fdopen(handle, "wb") as file:
             file.write(picture.data)
         _files.append(Path(path))
-        return command(f"{control},t=t", base64.standard_b64encode(path.encode()).decode())
+        control += f",t=t,f=24,s={picture.width},v={picture.height}"
+        return command(control, base64.standard_b64encode(path.encode()).decode())
     data = base64.standard_b64encode(picture.data).decode()
     chunks = [data[i : i + CHUNK] for i in range(0, len(data), CHUNK)]
     if len(chunks) == 1:
-        return command(f"{control},o=z", chunks[0])
-    codes = [command(f"{control},o=z,m=1", chunks[0])]
+        return command(f"{control},f=100", chunks[0])
+    codes = [command(f"{control},f=100,m=1", chunks[0])]
     codes += [command("q=2,m=1", chunk) for chunk in chunks[1:-1]]
     codes.append(command("q=2,m=0", chunks[-1]))
     return "".join(codes)
@@ -402,10 +417,10 @@ def colour(image_id: int) -> tuple[int, int, int]:
     return image_id >> 16 & 0xFF, image_id >> 8 & 0xFF, image_id & 0xFF
 
 
-def placeholders(row: int, columns: int) -> list[str]:
-    """The characters of one row of a picture."""
+def placeholders(row: int, columns: int) -> str:
+    """The text of one row of a picture."""
     mark = chr(DIACRITICS[row])
-    return [f"{PLACEHOLDER}{mark}{chr(DIACRITICS[column])}" for column in range(columns)]
+    return "".join(f"{PLACEHOLDER}{mark}{chr(DIACRITICS[column])}" for column in range(columns))
 
 
 def through_tmux(codes: str) -> str:

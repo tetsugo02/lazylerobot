@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import numpy as np
 import pytest
 from textual.pilot import Pilot
 from textual.widgets import Input, Static
@@ -15,6 +16,7 @@ from lazylerobot.backends import lerobot as backend
 from lazylerobot.dataset.reader import Dataset
 from lazylerobot.edit import save as saving
 from lazylerobot.edit.session import EpisodeEdit
+from lazylerobot.media.decoder import FrameRequest, FrameSet
 from lazylerobot.media.terminal import ImageMode, Terminal
 from lazylerobot.tui.app import LazyLeRobot
 from lazylerobot.tui.dialogs import ConfirmDialog, MessageDialog
@@ -155,6 +157,20 @@ async def test_pictures_fill_the_panel_from_the_start(dataset: Path) -> None:
         assert max(box.y + box.rows for box in boxes) == app.video.size.height
 
 
+async def test_pictures_made_for_another_layout_are_not_shown(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await until(lambda: app.shown_frames > 0)
+        frames = FrameSet(
+            FrameRequest(0, 0, {}, {"observation.images.front": (4, 2)}),
+            {"observation.images.front": np.zeros((4, 4, 3), dtype=np.uint8)},
+            {},
+        )
+        app.video.show(app.video.paint(frames))
+        await pilot.pause()
+        box = app.video.boxes["observation.images.front"]
+        assert "▀" * box.columns not in app.video.render_line(box.y + 1).text
+
+
 async def test_a_broken_video_is_reported_in_its_place(dataset: Path) -> None:
     broken = dataset / "videos/observation.images.wrist/chunk-000/file-000.mp4"
     broken.write_bytes(b"no video")
@@ -182,6 +198,10 @@ async def test_choosing_curves_and_a_task(dataset: Path) -> None:
         await pilot.press("c", "space", "enter")
         await pilot.pause()
         assert app.chosen[0].label == "state/shoulder"
+        for expected in (len(app.dataset.channels), 0):  # all, then none
+            await pilot.press("c", "a", "enter")
+            await pilot.pause()
+            assert len(app.chosen) == expected
         await pilot.press("t")
         await until(lambda: bool(app.screen.query(Input)))
         app.screen.query_one(Input).value = "fold the towel"

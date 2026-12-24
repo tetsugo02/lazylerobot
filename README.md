@@ -47,17 +47,17 @@ ones get a lower resolution when the connection is slow; they turn sharp when yo
 | `,` `.` or `←` `→` | one frame; ten with `shift` |
 | `home` `end` | ends of the kept part |
 | `↑` `↓` or `k` `j` | other episode |
-| `i` / `o` | cut everything before / after this frame |
-| `x` | keep the whole episode again |
+| `i` / `o` | trim everything before / after this frame |
+| `x` | undo the trimming of this episode |
 | `d` | mark the episode for deletion |
 | `t` | change the task |
-| `c` | choose the curves |
+| `c` | choose the curves (`a`: all or none) |
 | `u` | undo |
 | `ctrl+s` / `w` | save / save as |
 | `?` `q` | help, quit |
 
 With the mouse, drag anywhere on the curves or on the upper line of the bar to move through
-the episode. Drag a yellow `┃` on the lower line to move the start or the end. The wheel moves
+the episode. Drag a yellow end of the lower line to trim the start or the end. The wheel moves
 one frame.
 
 ## What saving does

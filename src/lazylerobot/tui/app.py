@@ -23,7 +23,7 @@ from lazylerobot.dataset.reader import Channel, Dataset, DatasetError, FloatArra
 from lazylerobot.edit import save as saving
 from lazylerobot.edit.session import EditSession, EpisodeEdit, state_dir
 from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
-from lazylerobot.media.pacing import Pacer
+from lazylerobot.media.pacing import SHARP, Pacer
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.tui.dialogs import (
     ChannelDialog,
@@ -36,16 +36,16 @@ from lazylerobot.tui.timeline import Curve, CurvePanel, ScrubBar, TimelineWidget
 from lazylerobot.tui.video import Painting, VideoPanel, camera_size
 
 HELP = """\
-space          play / pause       i  o     cut before / after here
-, .   ← →      one frame          x        keep it all again
+space          play / pause       i  o     trim before / after here
+, .   ← →      one frame          x        undo all trimming
 shift ← →      ten frames         d        mark for deletion
-home end       ends of the cut    t        change the task
+home end       ends of the kept part    t        change the task
 ↑ ↓   k j      other episode      u        undo
 c              choose curves      ctrl+s   save       w  save as
 
 Drag with the mouse
   curves, upper line of the bar   move through the episode
-  ┃ on the lower line             move the start or the end
+  yellow ends of the lower line   trim the start or the end
   wheel                           one frame
 
 Nothing is written to the dataset until you save. When you quit,
@@ -86,9 +86,9 @@ class LazyLeRobot(App[None]):
         Binding("end", "jump(1)", "End", show=False),
         Binding("up,k", "episode(-1)", "Previous", show=False, priority=False),
         Binding("down,j", "episode(1)", "Next", show=False, priority=False),
-        Binding("i", "cut('start')", "Start"),
-        Binding("o", "cut('end')", "End"),
-        Binding("x", "keep_all", "Reset"),
+        Binding("i", "cut('start')", "Trim start"),
+        Binding("o", "cut('end')", "Trim end"),
+        Binding("x", "keep_all", "Untrim"),
         Binding("d", "delete", "Delete"),
         Binding("t", "task", "Task"),
         Binding("c", "channels", "Curves"),
@@ -268,14 +268,20 @@ class LazyLeRobot(App[None]):
         if self._decoder is None or not self.video.boxes:
             return
         self._sharp, self._moved = sharp, time.monotonic()
-        sizes = self.video.sizes(1.0 if sharp else self._pacer.scale)
-        self._decoder.request(FrameRequest(self.episode, self.frame, sizes))
+        quality = SHARP if sharp else self._pacer.quality
+        self._decoder.request(
+            FrameRequest(
+                self.episode,
+                self.frame,
+                self.video.sizes(quality.scale),
+                self.video.cells(),
+                quality.colours,
+            )
+        )
 
     def _deliver(self, dataset: Dataset, frames: FrameSet) -> None:
         """Called in the decoder's thread."""
-        boxes = dict(self.video.boxes)
-        if frames.request.sizes.keys() <= boxes.keys():
-            self.post_message(self.Decoded(dataset, self.video.paint(frames, boxes)))
+        self.post_message(self.Decoded(dataset, self.video.paint(frames)))
 
     def on_lazy_le_robot_decoded(self, message: Decoded) -> None:
         if message.dataset is self.dataset:  # not one that was replaced by saving
