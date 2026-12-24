@@ -22,26 +22,33 @@ class MyRecorderPlugin:
         """Does this dataset have the recorder's files?"""
         return (root / "meta/labels.txt").is_file()
 
-    def carry_over(self, source: Path, target: Path, kept: Sequence[KeptEpisode]) -> list[str]:
-        """Write the files into the new dataset; return their paths in it."""
-        labels = (source / "meta/labels.txt").read_text().splitlines()
-        lines = [labels[episode.source] for episode in kept]
+    def carry_over(
+        self, sources: Sequence[Path], target: Path, kept: Sequence[KeptEpisode]
+    ) -> None:
+        """Write the files into the new dataset."""
+        labels = {root: (root / "meta/labels.txt").read_text().splitlines() for root in sources}
+        lines = [
+            labels[episode.dataset][episode.source] if episode.dataset in labels else ""
+            for episode in kept
+        ]
         (target / "meta/labels.txt").write_text("\n".join(lines) + "\n")
-        return ["meta/labels.txt"]
 ```
 
-`detect` は，その dataset に recorder の file があるかを返します．`carry_over` は，新しい dataset に file を書き，その path を返します．
+`detect` は，その dataset に recorder の file があるかを返します．`carry_over` は，新しい dataset に file を書きます．
 
 `kept` には，新しい dataset の episode が順に1つずつ入っています．
 
 | field | 内容 |
 |---|---|
-| `source` | 編集前の episode の番号 |
-| `index` | 編集後の番号 |
+| `dataset` | 元の dataset の directory |
+| `source` | 元の dataset での episode の番号 |
+| `index` | 新しい dataset での番号 |
 | `start`，`end` | 残した frame の範囲（`end` は含まない） |
 | `trimmed` | frame を切ったかどうか |
 | `task` | 新しい task．変えていなければ `None` |
 
-`carry_over` は，ほかの処理がすべて終わったあと，確認の前に呼ばれます．読むのは `source` から，書くのは `target` だけにしてください．
+`sources` は，その file を持つ dataset です．[merge](tools.md#merge) のとき以外は1つです．merge では，file を持たない dataset の episode が `kept` に入ることもあります．
+
+`carry_over` は，ほかの処理がすべて終わったあと，確認の前に呼ばれます．読むのは `sources` から，書くのは `target` だけにしてください．
 
 今のところ，plugin は lazylerobot の一部です．class を `src/lazylerobot/plugins/` に置き，その instance（例：`MyRecorderPlugin()`）を同じ場所の `__init__.py` の `PLUGINS` に加えて，[pull request](https://github.com/tetsugo02/lazylerobot/blob/main/CONTRIBUTE.md) を送ってください．[roboloom 用の plugin](https://github.com/tetsugo02/lazylerobot/blob/main/src/lazylerobot/plugins/roboloom.py) が，そのまま見本になります．

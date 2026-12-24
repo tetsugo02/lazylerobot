@@ -31,7 +31,8 @@ flowchart LR
 5. **Put in place.** Only now is anything moved. The original is never written to, and if a step
    fails it stays where it was, with your marks.
 
-This needs free space for a second copy of the dataset. LeRobot also leaves copies of the data
+++escape++ cancels until the last step. This needs free space for a second copy of the dataset,
+which is checked first. LeRobot also leaves copies of the data
 tables, without the videos, in `~/.cache/huggingface/datasets/`. They are not deleted for you.
 
 When saving is done, lazylerobot shows the new dataset, and the marks are gone. After *save as* the

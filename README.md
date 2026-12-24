@@ -37,6 +37,8 @@ the same on your own machine and over SSH.
 - **Trim with the mouse.** Drag the ends of the bar, or press `i` and `o`. No video is encoded
   again, so trimming is quick and loses nothing.
 - **Delete, rename, undo.** Mark episodes for deletion, change their task, and take back any step.
+- **Merge, split and more.** All operations of `lerobot-edit-dataset`: merge and split datasets,
+  remove features, encode videos again, turn images into video, compute statistics, upload.
 - **Safe to save.** The result is loaded with LeRobot and compared with the original before it is
   put in place, and the original is kept as a backup.
 - **Made for SSH.** Pictures are compressed, and adapt to the speed of the connection.
@@ -68,7 +70,8 @@ Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 | `,` `.` or `←` `→` | one frame; ten with `shift` |
 | `↑` `↓` or `k` `j` | previous / next episode |
 | `i` / `o` / `x` | trim everything before / after this frame / undo the trimming |
-| `d` / `t` | mark for deletion / change the task |
+| `d` / `t` | mark for deletion / change the task (`T`: of many episodes) |
+| `m` | tools: merge, split and more |
 | `c` | choose the curves (`a`: all or none) |
 | `u` | undo |
 | `ctrl+s` / `w` | save / save as |
@@ -85,7 +88,8 @@ part of the video file an episode refers to. *Save* moves the original to `_back
 *save as* leaves it alone. If anything fails, the original stays as it was.
 
 Deleting episodes renumbers those after them.
-[More about saving](https://tetsugo02.github.io/lazylerobot/en/saving/)
+More about [saving](https://tetsugo02.github.io/lazylerobot/en/saving/) and the
+[tools](https://tetsugo02.github.io/lazylerobot/en/tools/).
 
 ## Contributing
 

@@ -10,6 +10,7 @@ nav:
   - はじめに: get-started.md
   - 見る・編集する: editing.md
   - 保存: saving.md
+  - tool（merge，split など）: tools.md
   - terminal と SSH: terminals.md
   - 自分の recorder に対応する: recorders.md
   - 困ったとき: troubleshooting.md

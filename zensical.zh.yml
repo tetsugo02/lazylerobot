@@ -10,6 +10,7 @@ nav:
   - 快速上手: get-started.md
   - 查看与编辑: editing.md
   - 保存: saving.md
+  - 工具（合并、拆分等）: tools.md
   - 终端与 SSH: terminals.md
   - 适配你的录制工具: recorders.md
   - 疑难解答: troubleshooting.md

@@ -26,25 +26,33 @@ class MyRecorderPlugin:
         """Does this dataset have the recorder's files?"""
         return (root / "meta/labels.txt").is_file()
 
-    def carry_over(self, source: Path, target: Path, kept: Sequence[KeptEpisode]) -> list[str]:
-        """Write the files into the new dataset; return their paths in it."""
-        labels = (source / "meta/labels.txt").read_text().splitlines()
-        lines = [labels[episode.source] for episode in kept]
+    def carry_over(
+        self, sources: Sequence[Path], target: Path, kept: Sequence[KeptEpisode]
+    ) -> None:
+        """Write the files into the new dataset."""
+        labels = {root: (root / "meta/labels.txt").read_text().splitlines() for root in sources}
+        lines = [
+            labels[episode.dataset][episode.source] if episode.dataset in labels else ""
+            for episode in kept
+        ]
         (target / "meta/labels.txt").write_text("\n".join(lines) + "\n")
-        return ["meta/labels.txt"]
 ```
 
 `kept` has one entry for every episode of the new dataset, in order:
 
 | Field | |
 |---|---|
-| `source` | the number of the episode before the edit |
-| `index` | its number after the edit |
+| `dataset` | the directory of the dataset it comes from |
+| `source` | the number of the episode there |
+| `index` | its number in the new dataset |
 | `start`, `end` | the frames that are kept, `end` not included |
 | `trimmed` | whether any frames were cut |
 | `task` | the new task, or `None` when it was not changed |
 
-`carry_over` runs after everything else and before the check. Read from `source` and write to
+`sources` are the datasets that have the files. There is one, except after a
+[merge](tools.md#merge). A merge can also bring episodes of datasets without them.
+
+`carry_over` runs after everything else and before the check. Read from `sources` and write to
 `target` only.
 
 Plugins are part of lazylerobot for now. Put the class in `src/lazylerobot/plugins/`, add an

@@ -22,26 +22,33 @@ class MyRecorderPlugin:
         """Does this dataset have the recorder's files?"""
         return (root / "meta/labels.txt").is_file()
 
-    def carry_over(self, source: Path, target: Path, kept: Sequence[KeptEpisode]) -> list[str]:
-        """Write the files into the new dataset; return their paths in it."""
-        labels = (source / "meta/labels.txt").read_text().splitlines()
-        lines = [labels[episode.source] for episode in kept]
+    def carry_over(
+        self, sources: Sequence[Path], target: Path, kept: Sequence[KeptEpisode]
+    ) -> None:
+        """Write the files into the new dataset."""
+        labels = {root: (root / "meta/labels.txt").read_text().splitlines() for root in sources}
+        lines = [
+            labels[episode.dataset][episode.source] if episode.dataset in labels else ""
+            for episode in kept
+        ]
         (target / "meta/labels.txt").write_text("\n".join(lines) + "\n")
-        return ["meta/labels.txt"]
 ```
 
-`detect` 判断数据集中是否有该录制工具的文件；`carry_over` 把这些文件写入新数据集，并返回它们的路径。
+`detect` 判断数据集中是否有该录制工具的文件；`carry_over` 把这些文件写入新数据集。
 
 `kept` 按顺序包含新数据集中的每个 episode：
 
 | 字段 | 含义 |
 |---|---|
-| `source` | 编辑前的 episode 编号 |
-| `index` | 编辑后的编号 |
+| `dataset` | 它所来自的数据集目录 |
+| `source` | 在原数据集中的 episode 编号 |
+| `index` | 在新数据集中的编号 |
 | `start`、`end` | 保留的帧范围，不包含 `end` |
 | `trimmed` | 是否剪掉了帧 |
 | `task` | 新的任务；没有修改时为 `None` |
 
-`carry_over` 在其他处理全部完成之后、检查之前运行。请只从 `source` 读取，只向 `target` 写入。
+`sources` 是带有这些文件的数据集。除了[合并](tools.md#merge)之外，只有一个。合并时，`kept` 中也可能有来自不带这些文件的数据集的 episode。
+
+`carry_over` 在其他处理全部完成之后、检查之前运行。请只从 `sources` 读取，只向 `target` 写入。
 
 目前插件是 lazylerobot 的一部分。请把类放在 `src/lazylerobot/plugins/` 中，把它的实例（例如 `MyRecorderPlugin()`）加入该目录下 `__init__.py` 的 `PLUGINS`，然后提交 [pull request](https://github.com/tetsugo02/lazylerobot/blob/main/CONTRIBUTE.md)。[roboloom 的插件](https://github.com/tetsugo02/lazylerobot/blob/main/src/lazylerobot/plugins/roboloom.py)是一个完整的示例。
