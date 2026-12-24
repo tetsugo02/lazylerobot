@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_app import running, until
+from test_app import original, running, until  # noqa: F401
 from textual.pilot import Pilot
 from textual.widgets import Button, Checkbox, Input, OptionList, SelectionList, Static
 

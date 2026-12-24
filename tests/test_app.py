@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import make_original
 from textual.pilot import Pilot
 from textual.widgets import Input, Static
 
@@ -21,6 +22,13 @@ from lazylerobot.media.terminal import ImageMode, Terminal
 from lazylerobot.tui.app import LazyLeRobot
 from lazylerobot.tui.dialogs import ConfirmDialog, MessageDialog
 from lazylerobot.tui.timeline import CurvePanel, ScrubBar
+
+
+@pytest.fixture(scope="session")
+def original(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One dataset instead of two: a screen does not depend on how the files are laid out."""
+    return make_original(tmp_path_factory, per_file=3)
+
 
 Running = tuple[LazyLeRobot, Pilot[None]]
 
