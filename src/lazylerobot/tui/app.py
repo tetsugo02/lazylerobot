@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -21,7 +23,10 @@ from textual.widgets.option_list import Option
 from lazylerobot.backends import lerobot as backend
 from lazylerobot.dataset.reader import Channel, Dataset, DatasetError, FloatArray
 from lazylerobot.edit import save as saving
+from lazylerobot.edit.operations import Operation, Split
+from lazylerobot.edit.save import size_on_disk
 from lazylerobot.edit.session import EditSession, EpisodeEdit, state_dir
+from lazylerobot.edit.upload import Upload, UploadTask
 from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
 from lazylerobot.media.pacing import SHARP, Pacer
 from lazylerobot.media.terminal import Terminal
@@ -33,6 +38,14 @@ from lazylerobot.tui.dialogs import (
     TextDialog,
 )
 from lazylerobot.tui.timeline import Curve, CurvePanel, ScrubBar, TimelineWidget
+from lazylerobot.tui.tools import (
+    DIALOGS,
+    ToolMenu,
+    UploadDialog,
+    describe,
+    megabytes,
+    tools_for,
+)
 from lazylerobot.tui.video import Painting, VideoPanel, camera_size
 
 HELP = """\
@@ -41,7 +54,8 @@ space          play / pause       i  o     trim before / after here
 shift ← →      ten frames         d        mark for deletion
 home end       ends of the kept part    t        change the task
 ↑ ↓   k j      other episode      u        undo
-c              choose curves      ctrl+s   save       w  save as
+c              choose curves
+ctrl+s  w      save, save as      m        merge, split and other tools
 
 Drag with the mouse
   curves, upper line of the bar   move through the episode
@@ -58,6 +72,8 @@ sent before it. Textual reports the answer as TerminalSupportsSynchronizedOutput
 SETTLE = 0.15
 """Seconds without movement after which the picture is sent at full resolution."""
 
+
+LOG = state_dir() / "save.log"
 
 OTHER_ROWS = 3
 """Rows of the status line and the scrub bar."""
@@ -95,6 +111,7 @@ class LazyLeRobot(App[None]):
         Binding("u", "undo", "Undo"),
         Binding("ctrl+s", "save", "Save"),
         Binding("w", "save_as", "Save as"),
+        Binding("m", "tools", "Tools"),
         Binding("question_mark", "help", "Help"),
         Binding("q", "leave", "Quit"),
         Binding("ctrl+q,ctrl+c", "leave", "Quit", show=False, priority=True),
@@ -131,6 +148,7 @@ class LazyLeRobot(App[None]):
         self._pacer = Pacer()
         self._waiting: Painting | None = None
         self._started = 0.0
+        self._task_running: saving.SaveTask | UploadTask | None = None
         self._pinged: float | None = None
         self._moved = 0.0
         self._sharp = True
@@ -159,6 +177,8 @@ class LazyLeRobot(App[None]):
         self.set_interval(1 / min(30.0, self.dataset.fps), self._tick)
 
     def on_unmount(self) -> None:
+        if self._task_running is not None:
+            self._task_running.cancel()
         self.forget_pictures = self.video.forget()
         if self._decoder is not None:
             self._decoder.stop()
@@ -444,12 +464,13 @@ class LazyLeRobot(App[None]):
         self._stage(replace(self.edit, deleted=not self.edit.deleted))
 
     def action_undo(self) -> None:
-        episode = self.session.undo()
-        if episode is None:
+        episodes = self.session.undo()
+        if not episodes:
             self.notify("Nothing to undo")
-        elif episode != self.episode:
-            self.show_episode(episode)
-        self._refresh_edits()
+            return
+        self._refresh_lines(episodes)
+        if self.episode not in episodes:
+            self.show_episode(episodes[0])
 
     @work
     async def action_task(self) -> None:
@@ -517,43 +538,156 @@ class LazyLeRobot(App[None]):
         if answer is not None:
             self._save(Path(answer).expanduser())
 
-    def _save(self, target: Path | None) -> None:
-        dialog = ProgressDialog(target or self.dataset.root)
+    def _save(self, target: Path | None, operation: Operation | None = None) -> None:
+        edits = dict(self.session.edits)
+        task = saving.SaveTask(self.dataset.root, edits, target, LOG, operation)
+        title = f"Writing {target or self.dataset.root}"
+        self._start_task(task, ProgressDialog(title, task.cancel), partial(self._saved, operation))
+
+    def _start_task(
+        self,
+        task: saving.SaveTask | UploadTask,
+        dialog: ProgressDialog,
+        finished: Callable[[str | saving.SaveResult], None],
+    ) -> None:
+        """Run a task, show its steps, and hand what it yields last to ``finished``."""
+        self._pause()
+        self._task_running = task
         self.push_screen(dialog)
-        self._run_save(dict(self.session.edits), target, dialog)
+        self._follow(task, dialog, finished)
 
     @work(thread=True)
-    def _run_save(
-        self, edits: dict[int, EpisodeEdit], target: Path | None, dialog: ProgressDialog
+    def _follow(
+        self,
+        task: saving.SaveTask | UploadTask,
+        dialog: ProgressDialog,
+        finished: Callable[[str | saving.SaveResult], None],
     ) -> None:
+        last: str | saving.SaveResult = ""
         try:
-            for step in saving.run_in_subprocess(
-                self.dataset.root, edits, target, state_dir() / "save.log"
-            ):
-                if isinstance(step, saving.SaveResult):
-                    self.call_from_thread(self._saved, step, dialog)
-                else:
-                    self.call_from_thread(dialog.add, step)
+            for last in task.run():
+                if isinstance(last, str):
+                    self.call_from_thread(dialog.add, last)
+        except saving.Cancelled:
+            self.call_from_thread(self._stopped, dialog, None)
         except (saving.SaveError, OSError, ValueError) as error:
-            self.call_from_thread(self._save_failed, str(error), dialog)
+            self.call_from_thread(self._stopped, dialog, str(error))
+        else:
+            self.call_from_thread(dialog.dismiss, None)
+            self.call_from_thread(finished, last)
+        finally:
+            self._task_running = None
 
-    def _save_failed(self, error: str, dialog: ProgressDialog) -> None:
+    def _stopped(self, dialog: ProgressDialog, error: str | None) -> None:
         dialog.dismiss(None)
-        self.push_screen(MessageDialog(f"Not saved. The dataset is as it was.\n\n{error}"))
+        if error is None and isinstance(self._task_running, UploadTask):
+            self.notify("Cancelled. Part of it may be on the Hub already.")
+        elif error is None:
+            self.notify("Cancelled. Nothing was changed.")
+        elif isinstance(self._task_running, UploadTask):
+            self.push_screen(MessageDialog(f"Not uploaded.\n\n{error}"))
+        else:
+            self.push_screen(MessageDialog(f"Not saved. The dataset is as it was.\n\n{error}"))
 
-    def _saved(self, result: saving.SaveResult, dialog: ProgressDialog) -> None:
-        dialog.dismiss(None)
-        self.session.clear()
-        self.dataset = Dataset.open(result.path)
-        self.session = self._session()
-        self.chosen = [c for c in self.chosen if c in self.dataset.channels]
-        self._load_dataset()
-        text = f"Saved {result.path}\n{result.episodes} episodes, {result.frames} frames, checked."
+    def _saved(self, operation: Operation | None, result: str | saving.SaveResult) -> None:
+        assert isinstance(result, saving.SaveResult)
+        text = f"Saved {result.path}\n"
+        if isinstance(operation, Split):
+            for part in result.parts:
+                text += f"  {part.path.name}: {part.episodes} episodes, {part.frames} frames\n"
+            text += "Checked. This dataset is unchanged."
+        else:
+            text += f"{result.episodes} episodes, {result.frames} frames, checked."
+            if operation is None or result.backup is not None:
+                self.session.clear()  # the marks are part of the dataset now
+            self.open_dataset(result.path)
         if result.backup is not None:
             text += f"\n\nThe original is in\n{result.backup}"
         if result.not_carried_over:
             text += "\n\nNot part of the new dataset:\n" + "\n".join(result.not_carried_over)
         self.push_screen(MessageDialog(text))
+
+    def open_dataset(self, path: Path) -> None:
+        self.dataset = Dataset.open(path)
+        self.session = self._session()
+        self.chosen = [c for c in self.chosen if c in self.dataset.channels]
+        self._load_dataset()
+
+    # --- tools for the whole dataset
+
+    def _kept(self) -> list[int]:
+        episodes = range(len(self.dataset.episodes))
+        return [index for index in episodes if not self.session.get(index).deleted]
+
+    @work
+    async def action_tools(self) -> None:
+        self._pause()
+        choice = await self.push_screen_wait(ToolMenu(tools_for(self.dataset)))
+        if choice == "info":
+            self.push_screen(MessageDialog(describe(self.dataset)))
+        elif choice == "upload":
+            self.action_upload()
+        elif choice is not None:
+            if not backend.is_available():
+                self.push_screen(MessageDialog(backend.INSTALL_HINT))
+                return
+            dialog = DIALOGS[choice](self.dataset, self._kept(), self.session.dirty)
+            order = await self.push_screen_wait(dialog)
+            if order is not None:
+                self._save(order.target, order.operation)
+
+    def _refresh_lines(self, episodes: Iterable[int]) -> None:
+        for index in episodes:
+            self.episodes.replace_option_prompt_at_index(index, self._episode_line(index))
+        self._refresh_position()
+
+    @work
+    async def action_upload(self) -> None:
+        if not backend.is_available():
+            self.push_screen(MessageDialog(backend.INSTALL_HINT))
+            return
+        if self.session.dirty:
+            self.push_screen(
+                MessageDialog("There are unsaved marks. Save them first, or undo them.")
+            )
+            return
+        self.notify("Asking the Hugging Face Hub who you are ...")
+        try:
+            account = await asyncio.to_thread(backend.hub_account)
+        except Exception as error:  # no connection, or the login is no longer good
+            self.push_screen(MessageDialog(f"The Hugging Face Hub does not let you in.\n\n{error}"))
+            return
+        if account is None:
+            self.push_screen(
+                MessageDialog("Log in to the Hugging Face Hub first:\n\nhf auth login")
+            )
+            return
+        upload = await self.push_screen_wait(UploadDialog(account, self.dataset.name))
+        if upload is None:
+            return
+        try:
+            found = await asyncio.to_thread(backend.hub_visibility, upload.repo_id)
+        except Exception as error:
+            self.push_screen(MessageDialog(f"Not uploaded.\n\n{error}"))
+            return
+        if await self.push_screen_wait(ConfirmDialog(self._upload_text(upload, found), "Upload")):
+            task = UploadTask(self.dataset.root, upload, LOG)
+            dialog = ProgressDialog(f"Uploading to {upload.address}", task.cancel)
+            self._start_task(task, dialog, partial(self._uploaded, upload))
+
+    def _uploaded(self, upload: Upload, _: str | saving.SaveResult) -> None:
+        self.push_screen(MessageDialog(f"Uploaded to\n{upload.address}"))
+
+    def _upload_text(self, upload: Upload, found: str | None) -> str:
+        size = megabytes(size_on_disk(self.dataset.root))
+        visible = "private" if upload.private else "PUBLIC: everyone can see and download it"
+        text = f"Upload {self.dataset.name} ({size}) to\n{upload.address}?\n\n"
+        if found is not None:
+            text += f"It exists already and is {found}. That stays so.\n"
+            text += "Files of the same name are replaced, its page too; others stay."
+        else:
+            text += f"It will be {visible}.\nLicense: {upload.license or 'none'}"
+        return text
 
     def action_help(self) -> None:
         self.push_screen(MessageDialog(HELP))

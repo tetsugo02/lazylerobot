@@ -92,7 +92,7 @@ def test_replacing_keeps_a_backup(dataset: Path) -> None:
     assert [e.length for e in Dataset.open(dataset).episodes] == [25, 30, 40]
 
 
-@pytest.mark.parametrize("step", ["trim_dataset", "_verify", "_swap"])
+@pytest.mark.parametrize("step", ["trim_dataset", "verify", "_swap"])
 def test_a_failure_changes_nothing(
     dataset: Path, monkeypatch: pytest.MonkeyPatch, step: str
 ) -> None:
@@ -129,7 +129,7 @@ def test_the_check_notices_a_video_off_by_one_frame(
 ) -> None:
     trim = saving.trim_dataset
 
-    def shifted(root: Path, ranges: dict[int, tuple[int, int]], *functions: Any) -> None:
+    def shifted(root: Path, ranges: dict[int, tuple[int, int]], *functions: Any) -> bool:
         import pyarrow.parquet as pq
 
         trim(root, ranges, *functions)
@@ -140,6 +140,7 @@ def test_the_check_notices_a_video_off_by_one_frame(
         moved[1] += 1 / 30
         index = table.schema.get_field_index(column)
         pq.write_table(table.set_column(index, column, [moved]), path)
+        return True
 
     monkeypatch.setattr(saving, "trim_dataset", shifted)
     with pytest.raises(saving.SaveError, match="check failed"):
@@ -175,11 +176,10 @@ def test_roboloom_records_follow_their_episodes(dataset: Path, tmp_path: Path) -
 
 
 def test_in_a_subprocess(dataset: Path, tmp_path: Path) -> None:
-    messages = list(
-        saving.run_in_subprocess(dataset, ALL, tmp_path / "edited", tmp_path / "save.log")
-    )
+    log = tmp_path / "save.log"
+    messages = list(saving.SaveTask(dataset, ALL, tmp_path / "edited", log).run())
     assert isinstance(messages[-1], saving.SaveResult)
     assert messages[-1].episodes == 3
     assert "Checking the result against the original" in messages
     with pytest.raises(saving.SaveError, match="already exists"):
-        list(saving.run_in_subprocess(dataset, ALL, tmp_path / "edited", tmp_path / "save.log"))
+        list(saving.SaveTask(dataset, ALL, tmp_path / "edited", log).run())

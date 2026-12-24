@@ -49,11 +49,13 @@ def trim_dataset(
     ranges: Mapping[int, tuple[int, int]],
     feature_stats: FeatureStats,
     aggregate: AggregateStats,
-) -> None:
+) -> bool:
     """Keep frames ``[start, end)`` of the given episodes and bring all metadata in line.
 
     Statistics of the numeric features are computed again for the trimmed episodes. Those
-    of the pictures are kept: they are estimated from a sample of frames anyway.
+    of the pictures are kept: they are estimated from a sample of frames anyway. Returns
+    False when the dataset has no statistics for each episode, so that ``stats.json`` could
+    not be brought in line.
     """
     info: dict[str, Any] = json.loads((root / INFO).read_text())
     fps = float(info["fps"])
@@ -120,10 +122,39 @@ def trim_dataset(
     _replace(root / INFO, lambda target: _write_json(target, info))
 
     per_episode = [_episode_stats(row, features) for row in rows]
-    if all(per_episode):
-        merged = aggregate(per_episode)
-        plain = {k: {s: np.asarray(v).tolist() for s, v in e.items()} for k, e in merged.items()}
-        _replace(root / STATS, lambda target: _write_json(target, plain))
+    if not all(per_episode):
+        return False
+    merged = aggregate(per_episode)
+    plain = {k: {s: np.asarray(v).tolist() for s, v in e.items()} for k, e in merged.items()}
+    _replace(root / STATS, lambda target: _write_json(target, plain))
+    return True
+
+
+def restore_episode_columns(source: Path, target: Path) -> None:
+    """Give the episodes of ``target`` what those of ``source`` have and they lack."""
+
+    def read(root: Path) -> dict[Path, pa.Table]:
+        return {p: pq.read_table(p) for p in sorted((root / EPISODES_DIR).glob("*/*.parquet"))}
+
+    old = pa.concat_tables(read(source).values(), promote_options="default")
+    position = {index: n for n, index in enumerate(old.column("episode_index").to_pylist())}
+    for path, table in read(target).items():
+        rows = old.take([position[i] for i in table.column("episode_index").to_pylist()])
+        for name in old.schema.names:
+            if name not in table.schema.names and name.startswith(("tasks", "stats/")):
+                table = table.append_column(old.schema.field(name), rows.column(name))
+        _replace(path, lambda new, table=table: pq.write_table(table, new))  # type: ignore[misc]
+
+
+def name_episode_tasks(root: Path, tasks: Mapping[int, str]) -> None:
+    """Write down the task of each episode where that is missing. LeRobot cannot delete
+    episodes or change tasks without it."""
+    for path in sorted((root / EPISODES_DIR).glob("*/*.parquet")):
+        table = pq.read_table(path)
+        if "tasks" not in table.schema.names:
+            values = [[tasks[index]] for index in table.column("episode_index").to_pylist()]
+            table = table.append_column("tasks", pa.array(values, pa.list_(pa.string())))
+            _replace(path, lambda new, table=table: pq.write_table(table, new))  # type: ignore[misc]
 
 
 def _write_json(path: Path, value: object) -> None:

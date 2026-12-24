@@ -77,7 +77,7 @@ packages = ["lazylerobot"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["pyarrow.*", "lerobot.*", "pandas.*"]
+module = ["pyarrow.*", "lerobot.*", "pandas.*", "huggingface_hub.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

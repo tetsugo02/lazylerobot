@@ -15,53 +15,61 @@ from typing import Any
 from lazylerobot.plugins.base import KeptEpisode
 
 EPISODES = "meta/roboloom_episodes.jsonl"
-COPIED = ("meta/roboloom.json", "meta/roboloom_config")
+DESCRIPTION = "meta/roboloom.json"
+CONFIGS = "meta/roboloom_config"
 
 
 class RoboloomPlugin:
     name = "roboloom"
 
     def detect(self, root: Path) -> bool:
-        return (root / "meta/roboloom.json").is_file() or (root / EPISODES).is_file()
+        return (root / DESCRIPTION).is_file() or (root / EPISODES).is_file()
 
-    def carry_over(self, source: Path, target: Path, kept: Sequence[KeptEpisode]) -> list[str]:
-        carried = []
-        for relative in COPIED:
-            origin, copy = source / relative, target / relative
-            if origin.is_dir():
-                shutil.copytree(origin, copy, dirs_exist_ok=True)
-            elif origin.is_file():
-                shutil.copy2(origin, copy)
-            else:
-                continue
-            carried.append(relative)
-        if (source / EPISODES).is_file():
-            self._renumber(source / EPISODES, target / EPISODES, kept)
-            carried.append(EPISODES)
-        return carried
+    def carry_over(
+        self, sources: Sequence[Path], target: Path, kept: Sequence[KeptEpisode]
+    ) -> None:
+        described = [root for root in sources if (root / DESCRIPTION).is_file()]
+        if described:
+            shutil.copy2(described[0] / DESCRIPTION, target / DESCRIPTION)
+        for root in sources:  # the files are named by their content, so they can share a place
+            if (root / CONFIGS).is_dir():
+                shutil.copytree(root / CONFIGS, target / CONFIGS, dirs_exist_ok=True)
+        records = {root: _read(root / EPISODES) for root in sources if (root / EPISODES).is_file()}
+        if records:
+            lines = [
+                json.dumps(entry, default=str) + "\n"
+                for episode in kept
+                for entry in _renumbered(records.get(episode.dataset, {}), episode)
+            ]
+            (target / EPISODES).write_text("".join(lines))
 
-    @staticmethod
-    def _renumber(source: Path, target: Path, kept: Sequence[KeptEpisode]) -> None:
-        lines: dict[int, list[dict[str, Any]]] = {}
-        for line in source.read_text().splitlines():
-            try:
-                entry = json.loads(line)
-            except json.JSONDecodeError:
-                continue  # cut off by a crash: roboloom skips it too
-            if isinstance(entry, dict) and isinstance(entry.get("episode"), int):
-                if "saved" in entry:  # recorded again: what the index held before is gone
-                    lines[entry["episode"]] = []
-                lines.setdefault(entry["episode"], []).append(entry)
-        written = []
-        for episode in kept:
-            for entry in lines.get(episode.source, []):
-                changed = {**entry, "episode": episode.index}
-                if "saved" in entry:
-                    changed.setdefault("source_episode", episode.source)
-                    if episode.task is not None:
-                        changed["task"] = episode.task
-                    if episode.trimmed:
-                        changed["frames"] = episode.end - episode.start
-                        changed["source_frames"] = [episode.start, episode.end]
-                written.append(json.dumps(changed, default=str) + "\n")
-        target.write_text("".join(written))
+
+def _read(path: Path) -> dict[int, list[dict[str, Any]]]:
+    lines: dict[int, list[dict[str, Any]]] = {}
+    for line in path.read_text().splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # cut off by a crash: roboloom skips it too
+        if isinstance(entry, dict) and isinstance(entry.get("episode"), int):
+            if "saved" in entry:  # recorded again: what the index held before is gone
+                lines[entry["episode"]] = []
+            lines.setdefault(entry["episode"], []).append(entry)
+    return lines
+
+
+def _renumbered(
+    records: dict[int, list[dict[str, Any]]], episode: KeptEpisode
+) -> list[dict[str, Any]]:
+    changed = []
+    for entry in records.get(episode.source, []):
+        copy = {**entry, "episode": episode.index}
+        if "saved" in entry:
+            copy.setdefault("source_episode", episode.source)
+            if episode.task is not None:
+                copy["task"] = episode.task
+            if episode.trimmed:
+                copy["frames"] = episode.end - episode.start
+                copy["source_frames"] = [episode.start, episode.end]
+        changed.append(copy)
+    return changed
