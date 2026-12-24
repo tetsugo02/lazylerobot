@@ -19,7 +19,7 @@ from lazylerobot.backends import lerobot as backend
 from lazylerobot.dataset.reader import Dataset
 from lazylerobot.edit import operations as ops
 from lazylerobot.edit.session import EpisodeEdit, edits_from_json, edits_to_json
-from lazylerobot.edit.trim import name_episode_tasks, trim_dataset
+from lazylerobot.edit.trim import complete_episodes, trim_dataset
 from lazylerobot.edit.verify import CheckFailed, verify
 from lazylerobot.edit.worker import Cancelled, SaveError, Task
 from lazylerobot.plugins import PLUGINS, KeptEpisode
@@ -237,11 +237,11 @@ def _make(
     if works_in_place:
         source = built
         _edit(dataset, kept, source, report)
-    elif changed or not dataset.has_episode_tasks:  # LeRobot needs them
+    elif changed:
         source = work / "edited" / dataset.name
         _edit(dataset, kept, source, report)
     else:
-        source = dataset.root  # only read from: no need to copy it
+        source = _complete(dataset, work)  # only read from: no need to copy it
 
     match operation:
         case None:
@@ -260,7 +260,7 @@ def _make(
             backend.images_to_video(source, built, encoder, workers)
         case ops.Merge():
             report(f"Merging {len(others) + 1} datasets")
-            backend.merge([source, *(d.root for d in others)], built)
+            backend.merge([source, *(_complete(d, work) for d in others)], built)
             for other in others:
                 kept = kept + [
                     KeptEpisode(other.root, e.index, len(kept) + e.index, 0, e.length, False, None)
@@ -302,22 +302,14 @@ def _edit(dataset: Dataset, kept: list[KeptEpisode], built: Path, report: Report
     root = dataset.root
     built.parent.mkdir(parents=True, exist_ok=True)
     deleted = sorted({e.index for e in dataset.episodes} - {k.source for k in kept})
-    names = {e.index: e.task for e in dataset.episodes}
     if deleted:
         report(f"Deleting {len(deleted)} episode(s) with LeRobot")
-        if dataset.has_episode_tasks:
-            backend.delete_episodes(root, built, deleted)
-        else:
-            complete = built.with_name(f"{built.name}.complete")
-            _copy(root, complete)
-            name_episode_tasks(complete, names)
-            backend.delete_episodes(complete, built, deleted)
-            shutil.rmtree(complete)
+        backend.delete_episodes(_complete(dataset, built.parent), built, deleted)
     else:
         report("Copying the dataset")
         _copy(root, built)
-        if not dataset.has_episode_tasks:
-            name_episode_tasks(built, names)
+        if not dataset.is_complete:
+            complete_episodes(built, _tasks(dataset))
 
     tasks = {k.index: k.task for k in kept if k.task is not None}
     if tasks:
@@ -329,6 +321,24 @@ def _edit(dataset: Dataset, kept: list[KeptEpisode], built: Path, report: Report
         report(f"Trimming {len(ranges)} episode(s)")
         if not trim_dataset(built, ranges, backend.feature_stats, backend.aggregate_stats):
             backend.recompute_stats(built, ops.RecomputeStats())
+
+
+def _tasks(dataset: Dataset) -> dict[int, str]:
+    return {episode.index: episode.task for episode in dataset.episodes}
+
+
+def _complete(dataset: Dataset, work: Path) -> Path:
+    """The dataset, or a stand-in with what LeRobot needs. That one has its own ``meta/``, and
+    links to the data and the videos, which are only read."""
+    if dataset.is_complete:
+        return dataset.root
+    stand_in = work / f"complete-{uuid.uuid4().hex[:8]}" / dataset.name
+    shutil.copytree(dataset.root / "meta", stand_in / "meta")
+    for name in ("data", "videos"):
+        if (dataset.root / name).is_dir():
+            (stand_in / name).symlink_to(dataset.root / name, target_is_directory=True)
+    complete_episodes(stand_in, _tasks(dataset))
+    return stand_in
 
 
 def _copy(root: Path, target: Path) -> None:

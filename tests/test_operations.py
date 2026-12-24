@@ -35,7 +35,9 @@ H264 = ops.Encoder(vcodec="h264", crf=23, g=10)
 
 @pytest.fixture(scope="session")
 def second(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return demo.create(tmp_path_factory.mktemp("second") / "second", (35, 45), per_file=2)
+    return demo.create(
+        tmp_path_factory.mktemp("second") / "second", (35, 45), per_file=2, with_done=True
+    )
 
 
 def states(root: Path) -> list[np.ndarray[Any, Any]]:
@@ -214,7 +216,8 @@ def test_a_dataset_without_tasks_and_statistics_of_its_episodes(
     tasks = [episode.task for episode in Dataset.open(dataset).episodes]
     path = next(dataset.glob("meta/episodes/*/*.parquet"))
     table = pq.read_table(path)
-    poorer = [n for n in table.schema.names if not n.startswith(("stats/", "tasks"))]
+    gone = ("stats/", "tasks", "meta/episodes/")
+    poorer = [name for name in table.schema.names if not name.startswith(gone)]
     pq.write_table(table.select(poorer), path)
     assert [episode.task for episode in Dataset.open(dataset).episodes] == tasks
     edits = {i: e for i, e in EDITS.items() if not e.deleted} | {2: EpisodeEdit(start=1)}
@@ -226,6 +229,11 @@ def test_a_dataset_without_tasks_and_statistics_of_its_episodes(
     split = ops.Split({"a": (0,), "b": (1, 2, 3)})
     saving.save(dataset, {}, tmp_path / "parts", operation=split)
     assert_states(tmp_path / "parts/b", everything[1:])
+    # Also when it is the one that is added, and nothing is written to it.
+    before = digest(dataset)
+    saving.save(tmp_path / "parts/b", {}, tmp_path / "both", operation=ops.Merge((dataset,)))
+    assert_states(tmp_path / "both", [*everything[1:], *everything])
+    assert digest(dataset) == before
 
 
 @needs_lerobot

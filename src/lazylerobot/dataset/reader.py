@@ -20,6 +20,7 @@ STATS = "meta/stats.json"
 TASKS = "meta/tasks.parquet"
 EPISODES_DIR = "meta/episodes"
 SUPPORTED_VERSION = "v3."
+EPISODE_COLUMNS = {"tasks", "meta/episodes/chunk_index", "meta/episodes/file_index"}
 
 
 class DatasetError(Exception):
@@ -89,8 +90,9 @@ class Dataset:
     episodes: list[Episode]
     tasks: list[str]
     stats: dict[str, Any] = field(repr=False)
-    has_episode_tasks: bool = True
-    """False when ``meta/episodes`` does not name them; they are then taken from the data."""
+    is_complete: bool = True
+    """False when ``meta/episodes`` lacks something that LeRobot needs to edit the dataset.
+    LeRobot itself leaves it out when it converts images to video."""
 
     @classmethod
     def open(cls, root: str | Path) -> Dataset:
@@ -118,7 +120,7 @@ class Dataset:
             episodes=cls._read_episodes(path, info, features),
             tasks=cls._read_tasks(path),
             stats=json.loads(stats_path.read_text()) if stats_path.is_file() else {},
-            has_episode_tasks=all("tasks" in pq.read_schema(p).names for p in episode_files),
+            is_complete=all(EPISODE_COLUMNS <= set(pq.read_schema(p).names) for p in episode_files),
         )
 
     @staticmethod
