@@ -46,6 +46,9 @@ tests depend on. A pull request that makes a release or changes the dependencies
 3.13 and 3.14, macOS, a run without LeRobot, and some small datasets of the LeRobot team. All of that
 also runs once a week. To run it for another branch: `gh workflow run test.yml --ref <branch>`.
 
+For a first look, `LAZYLEROBOT_QUICK=1` leaves out one of two layouts of the files, as for an ordinary
+pull request.
+
 To try the datasets of the LeRobot team yourself, which downloads about 100 MB:
 `LAZYLEROBOT_ONLINE=1 uv run --no-sync pytest tests/test_official.py`.
 
