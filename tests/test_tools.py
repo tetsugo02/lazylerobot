@@ -17,6 +17,7 @@ from lazylerobot.backends import lerobot as backend
 from lazylerobot.dataset.reader import Dataset
 from lazylerobot.edit import operations as ops
 from lazylerobot.edit import upload as uploading
+from lazylerobot.edit.session import EpisodeEdit
 from lazylerobot.tui.app import LazyLeRobot
 from lazylerobot.tui.dialogs import ConfirmDialog, MessageDialog, ProgressDialog
 from lazylerobot.tui.tools import (
@@ -190,6 +191,23 @@ def test_the_codecs_are_known_to_lerobot() -> None:
     assert set(CODECS) <= VALID_VIDEO_CODECS
     assert {"libsvtav1", "h264"} <= available_codecs().keys()
     assert ops.Encoder().options()["vcodec"] == "libsvtav1"
+
+
+async def test_changing_many_tasks_is_one_step(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("down", "d", "up")  # episodes 0 and 2 share a task, so do 1 and 3
+        await pilot.press("T")
+        await until(lambda: bool(app.screen.query(Input)))
+        app.screen.query_one(Input).value = "grab the cube"
+        await pilot.press("enter")
+        await until(lambda: len(app.session.edits) == 3)
+        assert {i: e.task for i, e in app.session.edits.items()} == {
+            0: "grab the cube",
+            1: None,
+            2: "grab the cube",
+        }
+        await pilot.press("u")
+        assert app.session.edits == {1: EpisodeEdit(deleted=True)}
 
 
 # --- uploading: nothing here talks to the Hugging Face Hub

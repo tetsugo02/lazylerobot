@@ -21,6 +21,8 @@ from textual.widgets import (
     Checkbox,
     Input,
     OptionList,
+    RadioButton,
+    RadioSet,
     Select,
     SelectionList,
     Static,
@@ -523,6 +525,46 @@ DIALOGS: Mapping[str, type[OperationDialog]] = {
     "convert": ConvertDialog,
     "stats": StatsDialog,
 }
+
+
+# --- tasks of many episodes
+
+
+@dataclass(frozen=True)
+class TaskChange:
+    everywhere: bool
+    """For every episode, or only for those with the task of this one."""
+    task: str
+
+
+class TasksDialog(ModalScreen[TaskChange | None]):
+    DEFAULT_CSS = STYLE.format(name="TasksDialog") + (
+        "TasksDialog RadioSet { margin-top: 1; border: none; background: transparent; }"
+    )
+    BINDINGS: ClassVar[list[BindingType]] = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, task: str, same: int, total: int) -> None:
+        super().__init__()
+        self._text, self._same, self._total = task, same, total
+
+    def compose(self) -> ComposeResult:
+        with Vertical():
+            yield Static("[b]Change the task of many episodes[/b]")
+            with RadioSet():
+                yield RadioButton(f"the {self._same} episodes with this task", value=True)
+                yield RadioButton(f"all {self._total} episodes")
+            yield Input(self._text)
+
+    def on_mount(self) -> None:
+        self.query_one(Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.value.strip():
+            everywhere = self.query_one(RadioSet).pressed_index == 1
+            self.dismiss(TaskChange(everywhere, event.value.strip()))
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
 
 
 # --- uploading
