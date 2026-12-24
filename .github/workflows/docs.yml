@@ -7,7 +7,6 @@ on:
       - "docs/**"
       - "scripts/docs.py"
       - "zensical.*.yml"
-      - "uv.lock"
       - ".github/workflows/docs.yml"
   pull_request: # always: a merge needs a result, but "changes" skips the build if it can
   workflow_dispatch:
