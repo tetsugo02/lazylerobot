@@ -120,20 +120,21 @@ def _scroll_down() -> type:
 async def test_playing_stops_at_the_end_of_the_kept_part(dataset: Path) -> None:
     async with running(dataset) as (app, pilot):
         app.session.apply(0, EpisodeEdit(start=5, end=15))
-        await pilot.press("home", "space")
+        await pilot.press("home")
+        app.action_play()
         assert app.playing
         await until(lambda: not app.playing)
         assert app.frame == 14
-        await pilot.press("space")
-        await pilot.pause()
-        assert app.playing and app.frame < 14
+        app.action_play()  # not by key: a slow machine could reach the end before the check
+        assert app.playing and app.frame == 5
 
 
 async def test_quitting_while_playing(dataset: Path) -> None:
     for _ in range(5):
         async with running(dataset) as (app, pilot):
-            await pilot.press("space")
+            app.action_play()
             assert app.playing
+            await pilot.pause(0.05)
 
 
 @pytest.mark.parametrize("images", ["blocks", "kitty"])
