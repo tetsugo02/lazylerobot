@@ -1,0 +1,49 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: demo
+    attributes:
+      label: How can we see it?
+      description: >-
+        The steps, if you can with `lazylerobot --demo`. Please do not attach a dataset you are not
+        free to share.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `lazylerobot --version`
+      placeholder: lazylerobot 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and system
+      description: With versions. Do you use SSH or tmux?
+      placeholder: Ghostty 1.4 on macOS, over SSH to Ubuntu 24.04, no tmux
+    validations:
+      required: true
+  - type: dropdown
+    id: blocks
+    attributes:
+      label: Does it also happen with `--images blocks`?
+      options: [I have not tried, "Yes", "No"]
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        For problems with saving or a tool: the end of `~/.local/state/lazylerobot/save.log`. It
+        names files on your machine, so read it through first.
+      render: text

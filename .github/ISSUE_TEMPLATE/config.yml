@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting
+    url: https://tetsugo02.github.io/lazylerobot/en/troubleshooting/
+    about: Coloured blocks, dragging in tmux, failed saves and other known problems.
+  - name: Report a vulnerability
+    url: https://github.com/tetsugo02/lazylerobot/security/advisories/new
+    about: Please report security problems here, not in a public issue.
