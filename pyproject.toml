@@ -15,6 +15,7 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Typing :: Typed",
 ]
@@ -31,6 +32,7 @@ dependencies = [
 lerobot = ["lerobot[dataset]>=0.7"]
 
 [project.urls]
+Documentation = "https://tetsugo02.github.io/lazylerobot/"
 Repository = "https://github.com/tetsugo02/lazylerobot"
 Issues = "https://github.com/tetsugo02/lazylerobot/issues"
 
@@ -49,6 +51,7 @@ dev = [
     "pytest-xdist>=3.9.0",
     "ruff>=0.11",
 ]
+docs = ["zensical>=0.1.8"]
 # CPU wheels for developing and CI; not part of the published package.
 cpu = ["torch", "torchvision"]
 

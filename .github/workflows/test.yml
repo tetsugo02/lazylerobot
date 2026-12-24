@@ -1,0 +1,114 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: &documentation
+      - "**.md"
+      - "docs/**"
+      - "scripts/docs.py"
+      - "zensical.*.yml"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths-ignore: *documentation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - name: Install, with LeRobot
+        run: uv sync --locked --extra lerobot --group cpu
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync ruff format --check
+      - run: uv run --no-sync mypy
+      - run: uv run --no-sync pytest -n auto
+
+      # The README shows one badge for each version, from the "badges" branch.
+      - name: Write the badge
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        env:
+          VERSION: ${{ matrix.python }}
+          PASSED: ${{ job.status == 'success' }}
+        run: |
+          if [ "$PASSED" = true ]; then result=passing color=brightgreen
+          else result=failing color=red; fi
+          mkdir badge
+          jq -n --arg label "Python $VERSION" --arg message "$result" --arg color "$color" \
+            '{schemaVersion: 1, $label, $message, $color, namedLogo: "python", logoColor: "white"}' \
+            > "badge/python-$VERSION.json"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        with:
+          name: badge-${{ matrix.python }}
+          path: badge/
+          retention-days: 1
+
+  viewer:
+    name: Without LeRobot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --no-sync pytest -n auto
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra lerobot --group cpu
+      - run: uv run --no-sync pytest -n auto
+
+  badges:
+    name: Publish the badges
+    needs: python
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: badge-*
+          path: ${{ runner.temp }}/badges
+          merge-multiple: true
+      - name: Push them to the "badges" branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin badges:badges; then git switch badges
+          else git switch --orphan badges; fi
+          cp "$RUNNER_TEMP"/badges/*.json .
+          git add ./*.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: update the badges"
+          git push origin badges
