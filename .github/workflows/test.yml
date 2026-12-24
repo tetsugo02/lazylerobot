@@ -3,7 +3,7 @@ name: Tests
 # "scope" chooses how much has to run:
 #
 #   none    nothing that the tests depend on has changed
-#   quick   one version of Python, on Linux: ordinary pull requests
+#   quick   one version of Python, on Linux, with one layout of the files: ordinary pull requests
 #   full    all of it: pull requests that release (from a branch release-*) or change the
 #           dependencies, once a week, and when it is started by hand
 #
@@ -17,6 +17,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  OMP_NUM_THREADS: 1 # the tests run in parallel already, and would compete with each other
 
 concurrency:
   group: test-${{ github.ref }}
@@ -79,6 +82,8 @@ jobs:
       - run: uv run --no-sync ruff format --check
       - run: uv run --no-sync mypy
       - run: uv run --no-sync pytest -n auto
+        env:
+          LAZYLEROBOT_QUICK: ${{ needs.scope.outputs.size == 'quick' && '1' || '' }}
 
       # The README shows one badge for each version, from the "badges" branch.
       - name: Write the badge
