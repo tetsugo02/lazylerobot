@@ -68,7 +68,10 @@ class LazyLeRobot(App[None]):
     ENABLE_COMMAND_PALETTE = False
     CSS = """
     #sidebar { width: 30; border-right: solid $panel; }
-    #episodes { height: 1fr; border: none; padding: 0; background: $background; }
+    #episodes {
+        height: 1fr; border: none; padding: 0; background: $background;
+        text-wrap: nowrap; text-overflow: ellipsis;
+    }
     #dataset { height: auto; padding: 0 1; color: $text-muted; }
     #main { padding: 0 1; }
     #status { height: 1; }
@@ -106,6 +109,12 @@ class LazyLeRobot(App[None]):
         super().__init__()
         self.dataset, self.terminal = dataset, terminal
         self.video = VideoPanel(terminal, id="video")
+        self.curves, self.bar = CurvePanel(id="curves"), ScrubBar(id="bar")
+        self.status = Static(id="status")
+        self.overview = Static(id="dataset", markup=False)
+        self.episodes = OptionList(id="episodes")
+        self.episodes.can_focus = False
+        self.main = Vertical(id="main")
         self.session = self._session()
         self.episode = 0
         self.frame = 0
@@ -134,15 +143,13 @@ class LazyLeRobot(App[None]):
     def compose(self) -> ComposeResult:
         with Horizontal():
             with Vertical(id="sidebar"):
-                yield Static(id="dataset", markup=False)
-                episodes = OptionList(id="episodes")
-                episodes.can_focus = False
-                yield episodes
-            with Vertical(id="main"):
+                yield self.overview
+                yield self.episodes
+            with self.main:
                 yield self.video
-                yield Static(id="status")
-                yield CurvePanel(id="curves")
-                yield ScrubBar(id="bar")
+                yield self.status
+                yield self.curves
+                yield self.bar
         yield Footer()
 
     def on_mount(self) -> None:
@@ -173,13 +180,11 @@ class LazyLeRobot(App[None]):
         self._decoder = Decoder(dataset, partial(self._deliver, dataset))
         video.set_cameras([(k, camera_size(dataset.features[k].shape)) for k in dataset.cameras])
         self.call_after_refresh(self._resized)
-        base = self.screen_stack[0]
-        base.query_one("#dataset", Static).update(
+        self.overview.update(
             f"{dataset.name}\n{len(dataset.episodes)} episodes · {dataset.total_frames} frames"
         )
-        episodes = base.query_one(OptionList)
-        episodes.clear_options()
-        episodes.add_options([Option(self._episode_line(e.index)) for e in dataset.episodes])
+        self.episodes.clear_options()
+        self.episodes.add_options([Option(self._episode_line(e.index)) for e in dataset.episodes])
         self.show_episode(min(self.episode, len(dataset.episodes) - 1))
 
     def _episode_line(self, index: int) -> Text:
@@ -202,7 +207,7 @@ class LazyLeRobot(App[None]):
         self._pause()
         self.episode, self.frame = index, 0
         self.frame = self.session.kept(index)[0]
-        self.screen_stack[0].query_one(OptionList).highlighted = index
+        self.episodes.highlighted = index
         self.video.clear()
         self._load_curves()
         self._refresh_position()
@@ -210,18 +215,17 @@ class LazyLeRobot(App[None]):
 
     def _load_curves(self) -> None:
         episode = self.dataset.episodes[self.episode]
-        panel = self.screen_stack[0].query_one(CurvePanel)
         try:
             columns = self.dataset.read_columns(episode, [c.feature for c in self.chosen])
         except (DatasetError, OSError) as error:
             self.notify(str(error), severity="error")
-            panel.set_curves([])
+            self.curves.set_curves([])
             return
         curves = []
         for channel in self.chosen:
             values = columns[channel.feature][:, channel.dim]
             curves.append(Curve(channel.label, values, *self._curve_range(channel, values)))
-        panel.set_curves(curves)
+        self.curves.set_curves(curves)
 
     def _curve_range(self, channel: Channel, values: FloatArray) -> tuple[float, float]:
         """The episode's own range, but not so narrow that mere noise fills the panel."""
@@ -237,12 +241,11 @@ class LazyLeRobot(App[None]):
 
     def _refresh_position(self) -> None:
         start, end = self.session.kept(self.episode)
-        base = self.screen_stack[0]
-        for widget in base.query(TimelineWidget):
+        for widget in (self.curves, self.bar):
             widget.show(self.length, self.frame, (start, end), self.edit.deleted)
         fps = self.dataset.fps
         status = Text(no_wrap=True, overflow="ellipsis")
-        status.append("▶ " if self.playing else "⏸ ", "bold")
+        status.append("▶  " if self.playing else "❚❚ ", "bold")
         status.append(f"episode {self.episode}  ", "bold")
         status.append(f"frame {self.frame} / {self.length - 1}  {self.frame / fps:.2f}s   ")
         if self.edit.deleted:
@@ -253,12 +256,10 @@ class LazyLeRobot(App[None]):
                 f"keeps {start}-{end - 1} ({end - start} frames, {seconds:.2f}s)   ", "yellow"
             )
         status.append(self.edit.task or self.dataset.episodes[self.episode].task, "italic")
-        base.query_one("#status", Static).update(status)
+        self.status.update(status)
 
     def _refresh_edits(self) -> None:
-        self.screen_stack[0].query_one(OptionList).replace_option_prompt_at_index(
-            self.episode, self._episode_line(self.episode)
-        )
+        self.episodes.replace_option_prompt_at_index(self.episode, self._episode_line(self.episode))
         self._refresh_position()
 
     # --- pictures: decoder thread -> _waiting -> terminal, one at a time
@@ -317,17 +318,17 @@ class LazyLeRobot(App[None]):
         self.call_after_refresh(self._resized)
 
     def _resized(self) -> None:
-        room = self.screen_stack[0].query_one("#main").size.height
+        room = self.main.size.height
         self.video.fit(room - OTHER_ROWS - max(6, room // 4))
-        self.call_after_refresh(self._laid_out)
 
-    def _laid_out(self) -> None:
-        self.video.relayout()
+    def on_video_panel_laid_out(self) -> None:
         self._request(sharp=True)
 
     # --- moving through the episode
 
     def _tick(self) -> None:
+        if not self.is_running:
+            return
         self._show_waiting()
         now = time.monotonic()
         if self.playing:

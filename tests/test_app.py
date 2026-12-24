@@ -129,6 +129,13 @@ async def test_playing_stops_at_the_end_of_the_kept_part(dataset: Path) -> None:
         assert app.playing and app.frame < 14
 
 
+async def test_quitting_while_playing(dataset: Path) -> None:
+    for _ in range(5):
+        async with running(dataset) as (app, pilot):
+            await pilot.press("space")
+            assert app.playing
+
+
 @pytest.mark.parametrize("images", ["blocks", "kitty"])
 async def test_pictures_are_shown(dataset: Path, images: ImageMode) -> None:
     async with running(dataset, images) as (app, _):
@@ -137,6 +144,14 @@ async def test_pictures_are_shown(dataset: Path, images: ImageMode) -> None:
         box = app.video.boxes["observation.images.front"]
         line = app.video.render_line(box.y + 1).text
         assert line.count("\U0010eeee" if images == "kitty" else "▀") >= box.columns
+
+
+async def test_pictures_fill_the_panel_from_the_start(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await until(lambda: app.shown_frames > 0)
+        await pilot.pause()
+        boxes = app.video.boxes.values()
+        assert max(box.y + box.rows for box in boxes) == app.video.size.height
 
 
 async def test_a_broken_video_is_reported_in_its_place(dataset: Path) -> None:

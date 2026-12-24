@@ -160,7 +160,7 @@ class ScrubBar(TimelineWidget):
                 cells.append(Segment("┃", HANDLE))
             else:
                 cells.append(Segment("━", KEPT) if kept else Segment("░", CUT))
-        return Strip(cells, width).simplify()
+        return Strip(cells, width).simplify().apply_style(self.rich_style)
 
 
 @dataclass(frozen=True)
@@ -233,7 +233,7 @@ class CurvePanel(TimelineWidget):
             parts.append(Segment(f"━ {curve.label} {value:.4g}   ", style))
         if not parts:
             parts = [Segment("no curves chosen: press c", CUT)]
-        return Strip(parts).adjust_cell_length(width).simplify()
+        return Strip(parts).adjust_cell_length(width).simplify().apply_style(self.rich_style)
 
     def render_line(self, y: int) -> Strip:
         width, height = self.size.width, self.size.height - 1
@@ -255,4 +255,4 @@ class CurvePanel(TimelineWidget):
             if column == here:
                 text, style = (text, PLAYHEAD_LINE) if code else ("│", PLAYHEAD_LINE)
             cells.append(Segment(text, style))
-        return Strip(cells, width).simplify()
+        return Strip(cells, width).simplify().apply_style(self.rich_style)

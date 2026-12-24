@@ -11,6 +11,7 @@ import numpy as np
 from rich.color import Color
 from rich.segment import Segment
 from rich.style import Style
+from textual.message import Message
 from textual.strip import Strip
 from textual.widget import Widget
 
@@ -110,6 +111,12 @@ class VideoPanel(Widget):
         self._errors: Mapping[str, str] = {}
         self._ids: dict[str, list[int]] = {}
 
+    class LaidOut(Message):
+        """The pictures have other sizes now."""
+
+    def on_resize(self) -> None:
+        self.relayout()
+
     def set_cameras(self, cameras: Sequence[tuple[str, Size]]) -> None:
         self._cameras = cameras
         # Two ids for each camera: the next picture is sent while the last is on screen.
@@ -133,6 +140,7 @@ class VideoPanel(Widget):
         area = (self.size.width, self.size.height)
         self._boxes = {b.key: b for b in arrange(self._cameras, area, self.terminal.cell)}
         self.refresh()
+        self.post_message(self.LaidOut())
 
     @property
     def boxes(self) -> dict[str, Box]:
@@ -216,7 +224,7 @@ class VideoPanel(Widget):
             text = self._errors.get(key, "") if row == 0 else ""
             cells.append(Segment(text[: box.columns].ljust(box.columns), ERROR))
         cells.append(Segment(" " * max(0, width - x)))
-        return Strip(cells, max(width, x))
+        return Strip(cells, max(width, x)).apply_style(self.rich_style)
 
 
 def camera_size(shape: Sequence[int]) -> Size:
