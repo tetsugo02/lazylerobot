@@ -6,6 +6,38 @@ with [git-cliff](https://git-cliff.org); do not edit it by hand.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.3.0) - 2026-12-26
+
+### Features
+
+- **tui**: filter the episodes with a condition in SQL ([#15](https://github.com/tetsugo02/lazylerobot/pull/15)) ([`b5a298a`](https://github.com/tetsugo02/lazylerobot/commit/b5a298a504dd439102320b6610f3f3c996a046ab))
+- **editing**: flag bad starts and ends, and trim many episodes at once ([#13](https://github.com/tetsugo02/lazylerobot/pull/13)) ([`05aac37`](https://github.com/tetsugo02/lazylerobot/commit/05aac3766fb5600bd86210042c5d459d838dbc92))
+
+### Bug Fixes
+
+- **tui**: do not overload the connection from inside tmux ([#14](https://github.com/tetsugo02/lazylerobot/pull/14)) ([`e828245`](https://github.com/tetsugo02/lazylerobot/commit/e8282451cbdfa75b4f20888da6f3f41abcf93fd0))
+- **saving**: take trimmed frames out of the video files ([#11](https://github.com/tetsugo02/lazylerobot/pull/11)) ([`2885de9`](https://github.com/tetsugo02/lazylerobot/commit/2885de9b39d06cd46e5b8b314785e8f7949ed5b1))
+
+### Performance
+
+- **tui**: play and switch episodes smoothly over SSH ([#12](https://github.com/tetsugo02/lazylerobot/pull/12)) ([`f428ec7`](https://github.com/tetsugo02/lazylerobot/commit/f428ec7f0e58f037b99076c21fa67879f99bb407))
+
+### Documentation
+
+- add templates, a security policy and a code of conduct ([#8](https://github.com/tetsugo02/lazylerobot/pull/8)) ([`475008f`](https://github.com/tetsugo02/lazylerobot/commit/475008f8c2c6811d3c71cab04e294b54249dfc2a))
+
+### Tests & Tuning
+
+- start processes as the program does ([#16](https://github.com/tetsugo02/lazylerobot/pull/16)) ([`6cb730e`](https://github.com/tetsugo02/lazylerobot/commit/6cb730e0f1fcce45bd34e062dae762e64808d262))
+- add a quick run with one layout of the files ([#10](https://github.com/tetsugo02/lazylerobot/pull/10)) ([`b3fe5a9`](https://github.com/tetsugo02/lazylerobot/commit/b3fe5a93a229dba0cbee23d63b4849f08ecc6fb2))
+- try the screens with one dataset instead of two ([#7](https://github.com/tetsugo02/lazylerobot/pull/7)) ([`8ae61a8`](https://github.com/tetsugo02/lazylerobot/commit/8ae61a8dc0ffbe189d1b0061718696eb491407f3))
+
+### CI & Maintenance
+
+- do less for ordinary pull requests ([#9](https://github.com/tetsugo02/lazylerobot/pull/9)) ([`9d16a8e`](https://github.com/tetsugo02/lazylerobot/commit/9d16a8eab1e1153c478490125b326835cfa8c88d))
+- run the full tests only for releases and dependencies ([#6](https://github.com/tetsugo02/lazylerobot/pull/6)) ([`8e33ed4`](https://github.com/tetsugo02/lazylerobot/commit/8e33ed4613c4c35b99a356eb897dac76be9025fa))
+- run only the checks that a change needs ([`8ccdd29`](https://github.com/tetsugo02/lazylerobot/commit/8ccdd2923e29ca9ffc32d32e898a987831719017))
+
 ## [0.2.1](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.1) - 2026-12-24
 
 ### Bug Fixes
