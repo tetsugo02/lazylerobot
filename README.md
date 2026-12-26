@@ -22,7 +22,9 @@
   <a href="https://github.com/tetsugo02/lazylerobot/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
-![Scrubbing through an episode, dragging both ends to trim it, and marking another for deletion](https://raw.githubusercontent.com/tetsugo02/lazylerobot/main/docs/shared/images/demo.gif)
+![A hand is in the picture when an episode begins: dragging the end of the bar cuts it off. The next episode is marked for deletion, and the dataset is saved](https://raw.githubusercontent.com/tetsugo02/lazylerobot/main/docs/shared/images/demo.gif)
+
+<p align="center"><sub>A public dataset of the LeRobot team, <a href="https://huggingface.co/datasets/lerobot/svla_so100_stacking">lerobot/svla_so100_stacking</a> (Apache-2.0)</sub></p>
 
 Watch every camera next to the joint curves, drag the ends of an episode to trim it, delete the
 takes that went wrong, and save. There is no browser, no server and no port to forward: it works

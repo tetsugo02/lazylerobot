@@ -22,7 +22,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
-![episode の中を移動し，両端を drag して trim し，別の episode に削除の印を付ける様子](docs/shared/images/demo.gif)
+![episode の最初に映り込んだ手を，バーの端を drag して切り落とし，次の episode に削除の印を付けて，dataset を保存する様子](docs/shared/images/demo.gif)
+
+<p align="center"><sub>LeRobot の team が公開している dataset です：<a href="https://huggingface.co/datasets/lerobot/svla_so100_stacking">lerobot/svla_so100_stacking</a>（Apache-2.0）</sub></p>
 
 すべての camera の映像を関節の curve と並べて再生し，episode の両端を drag して trim し，失敗した episode を消して保存できます．browser も server も port の転送も要りません．手元の PC でも SSH 先でも，同じように動きます．
 

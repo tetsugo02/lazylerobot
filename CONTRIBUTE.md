@@ -78,7 +78,9 @@ Some rules keep it that way:
 - **Viewing must work without LeRobot and PyTorch.** Import them only in `backends/`, inside
   functions.
 - **Type hints everywhere.** `mypy` runs in strict mode.
-- **No real recordings in the repository.** Use `demo.py` for tests and pictures.
+- **No recordings of your own in the repository.** Use `demo.py` for tests and pictures. What shows a
+  real robot, such as the demo in the README, comes from a public dataset whose license allows it. Name
+  both in `NOTICE`.
 
 ## Documentation
 
