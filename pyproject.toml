@@ -1,6 +1,6 @@
 [project]
 name = "lazylerobot"
-version = "0.2.4"
+version = "0.2.5"
 description = "Clean up LeRobot datasets in your terminal: watch, trim and delete bad episodes, even over SSH."
 readme = "README.md"
 license = "Apache-2.0"
