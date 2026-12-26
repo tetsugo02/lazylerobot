@@ -224,6 +224,11 @@ def said(app: ChooseDataset) -> str:
     return "\n".join(line.text.rstrip() for line in app.said.lines)
 
 
+def said_last(app: ChooseDataset, text: str) -> bool:
+    """A path can be longer than a line, above all on macOS."""
+    return "".join(said(app).split()).endswith("".join(text.split()))
+
+
 def proposed(app: ChooseDataset) -> list[str]:
     options = app.query_one(OptionList).options
     return [str(option.prompt).strip() for option in options]
@@ -257,8 +262,7 @@ async def test_keys_that_arrive_all_at_once(folders: Path) -> None:
     async with running(folders.parent) as (app, _):
         press_at_once(app, *"cd", "space", *"da", "tab", "enter")
         press_at_once(app, *"cd", "space", *"my", "enter", *"pwd", "enter", *"later")
-        there = "".join(str(folders / "my recordings").split())
-        await until(lambda: "".join(said(app).split()).endswith(there))
+        await until(lambda: said_last(app, str(folders / "my recordings")))
         assert app.here == PurePosixPath(folders / "my recordings")
         assert app.line.value == "later"
     async with running(folders) as (app, _):
@@ -286,7 +290,7 @@ async def test_the_commands(folders: Path) -> None:
         assert app.here == PurePosixPath(home)
         await write(app, pilot, "cd link", "enter")
         await write(app, pilot, "pwd", "enter")
-        assert said(app).splitlines()[-1] == str(home / "link")
+        assert said_last(app, str(home / "link"))
         await write(app, pilot, "cd ..", "enter")  # out of the link, as in a shell
         assert app.here == PurePosixPath(home)
         await write(app, pilot, "link/pictures", "enter")  # a folder alone: go there
