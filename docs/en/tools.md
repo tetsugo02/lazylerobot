@@ -54,6 +54,9 @@ Give each part a name, and either a share or episode numbers:
 Shares are taken in the order of the episodes, as LeRobot does. The last part also gets what is left
 over. Numbers are those you see in the list, also when some episodes are marked for deletion.
 
+With a [filter](editing.md#filter), the episodes that are shown are filled in as one part. That is the
+way to a dataset of just the successful episodes, for example.
+
 The parts are written into one directory, each in a directory of its name. The open dataset is not
 changed.
 

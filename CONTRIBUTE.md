@@ -60,7 +60,7 @@ so for changes to what is drawn, also look at it in Ghostty or Kitty, and with `
 | Path in `src/lazylerobot/` | |
 |---|---|
 | `dataset/` | reads the v3.0 format, without LeRobot |
-| `edit/` | staged edits and undo, trimming, operations on whole datasets, saving and checking |
+| `edit/` | staged edits and undo, filters, trimming, operations on whole datasets, saving and checking |
 | `backends/` | the only place that calls LeRobot |
 | `media/` | decodes and cuts video, talks to the terminal |
 | `tui/` | the screen, built with Textual |

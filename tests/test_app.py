@@ -23,7 +23,7 @@ from lazylerobot.edit.session import EpisodeEdit
 from lazylerobot.media.decoder import FrameRequest, FrameSet
 from lazylerobot.media.pacing import Pacer
 from lazylerobot.media.terminal import ImageMode, Terminal
-from lazylerobot.tui.app import LazyLeRobot
+from lazylerobot.tui.app import HELP, LazyLeRobot
 from lazylerobot.tui.dialogs import ConfirmDialog, MessageDialog
 from lazylerobot.tui.timeline import CurvePanel, ScrubBar
 
@@ -360,6 +360,14 @@ async def test_cutting_the_start_of_many_episodes(dataset: Path) -> None:
         assert not app.session.flags
         await pilot.press("u")
         assert len(app.session.flagged()) == 2
+
+
+async def test_the_help_fits_into_its_box(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("question_mark")
+        await pilot.pause()
+        text = app.screen.query_one(Static)
+        assert text.size.height == len(HELP.splitlines())  # no line had to be broken
 
 
 async def test_without_lerobot_saving_says_what_to_install(

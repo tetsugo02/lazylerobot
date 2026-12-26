@@ -364,9 +364,11 @@ class SplitDialog(OperationDialog):
         "  train 0.8, val 0.2        train 0-39, val 40-44 47"
     )
     SUFFIX = "_split"
+    parts = "train 0.8, val 0.2"
+    """What is filled in at first."""
 
     def fields(self) -> Iterable[Widget]:
-        yield Input("train 0.8, val 0.2", id="parts")
+        yield Input(self.parts, id="parts")
 
     def operation(self) -> ops.Split:
         return ops.parse_split(self.query_one("#parts", Input).value, self.kept)
@@ -385,13 +387,7 @@ class SplitDialog(OperationDialog):
 
 def _ranges(numbers: Sequence[int]) -> str:
     """0-3, 5, 7-9"""
-    groups: list[list[int]] = []
-    for number in numbers:
-        if groups and number == groups[-1][1] + 1:
-            groups[-1][1] = number
-        else:
-            groups.append([number, number])
-    shown = [f"{a}-{b}" if a != b else f"{a}" for a, b in groups]
+    shown = ops.episode_ranges(numbers)
     return ", ".join(shown if len(shown) <= 8 else [*shown[:7], "..."])
 
 
@@ -560,9 +556,16 @@ DIALOGS: Mapping[str, type[OperationDialog]] = {
 
 @dataclass(frozen=True)
 class TaskChange:
-    everywhere: bool
-    """For every episode, or only for those with the task of this one."""
+    episodes: Sequence[int]
     task: str
+
+
+def _group_buttons(choices: Mapping[str, Sequence[int]]) -> Iterable[RadioButton]:
+    """One for each group of episodes. The first that has any is chosen."""
+    first = next((name for name, episodes in choices.items() if episodes), None)
+    for name, episodes in choices.items():
+        label = f"{name} ({len(episodes)})"
+        yield RadioButton(label, value=name == first, disabled=not episodes)
 
 
 class TasksDialog(ModalScreen[TaskChange | None]):
@@ -571,25 +574,26 @@ class TasksDialog(ModalScreen[TaskChange | None]):
     )
     BINDINGS: ClassVar[list[BindingType]] = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, task: str, same: int, total: int) -> None:
+    def __init__(self, task: str, choices: Mapping[str, Sequence[int]]) -> None:
+        """``choices`` are the episodes to choose between, by what they are called."""
         super().__init__()
-        self._text, self._same, self._total = task, same, total
+        self._text, self._choices = task, choices
 
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Static("[b]Change the task of many episodes[/b]")
             with RadioSet():
-                yield RadioButton(f"the {self._same} episodes with this task", value=True)
-                yield RadioButton(f"all {self._total} episodes")
+                yield from _group_buttons(self._choices)
             yield Input(self._text)
 
     def on_mount(self) -> None:
         self.query_one(Input).focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        if event.value.strip():
-            everywhere = self.query_one(RadioSet).pressed_index == 1
-            self.dismiss(TaskChange(everywhere, event.value.strip()))
+        chosen = self.query_one(RadioSet).pressed_index
+        if event.value.strip() and chosen >= 0:
+            episodes = list(self._choices.values())[chosen]
+            self.dismiss(TaskChange(episodes, event.value.strip()))
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -622,14 +626,10 @@ class CutDialog(ModalScreen[ManyCuts | None]):
         self._side, self._choices, self._frames, self._fps = side, choices, frames, fps
 
     def compose(self) -> ComposeResult:
-        first = next((name for name, episodes in self._choices.items() if episodes), None)
         with Vertical():
             yield Static(f"[b]Cut the {self._side} of many episodes[/b]")
             with RadioSet():
-                for name, episodes in self._choices.items():
-                    yield RadioButton(
-                        f"{name} ({len(episodes)})", value=name == first, disabled=not episodes
-                    )
+                yield from _group_buttons(self._choices)
             yield Static(f"Frames to cut, counted from the {self._side} of the recording")
             yield Input(str(self._frames), id="frames")
             yield Static(id="outcome", markup=False)

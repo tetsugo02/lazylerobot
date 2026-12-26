@@ -43,6 +43,17 @@ class RoboloomPlugin:
             ]
             (target / EPISODES).write_text("".join(lines))
 
+    def labels(self, root: Path) -> dict[int, str]:
+        if not (root / EPISODES).is_file():
+            return {}
+        labels = {}
+        for index, entries in _read(root / EPISODES).items():
+            # An episode can be judged when it is saved, and again later: the last one counts.
+            judged = [entry["label"] for entry in entries if "label" in entry]
+            if judged and judged[-1]:
+                labels[index] = str(judged[-1])
+        return labels
+
 
 def _read(path: Path) -> dict[int, list[dict[str, Any]]]:
     lines: dict[int, list[dict[str, Any]]] = {}

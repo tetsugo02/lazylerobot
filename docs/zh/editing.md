@@ -50,9 +50,43 @@
 
 ## 一次裁剪多个 episode { #many }
 
-++shift+i++ 从多个 episode 的开头剪掉相同的帧数，++shift+o++ 则从结尾剪。可以选择这一端有标记的 episode、与当前 episode 任务相同的 episode，或全部 episode。先移动到想保留的第一帧或最后一帧，帧数会自动填好。
+++shift+i++ 从多个 episode 的开头剪掉相同的帧数，++shift+o++ 则从结尾剪。可以选择这一端有标记的 episode、与当前 episode 任务相同的 episode，或全部 episode。使用[筛选](#filter)时，还可以选择当前显示的 episode。先移动到想保留的第一帧或最后一帧，帧数会自动填好。
 
 帧数从录制的一端算起。已经剪掉更多的部分保持不变，太短的 episode 不会被裁剪。按 ++u++ 可以一次全部撤销。
+
+## 筛选 episode { #filter }
+
+按 ++slash++ 会打开一行，用来写 SQL 条件，也就是 `WHERE` 后面的部分。按 ++enter++ 只显示符合条件的 episode，按 ++escape++ 恢复显示全部。
+
+| 条件 | 显示的 episode |
+|---|---|
+| `seconds < 5 AND NOT deleted` | 短于 5 秒且没有标记为删除的 |
+| `task LIKE '%cube%'` | 任务中包含这段文字的（不区分大小写） |
+| `label = 'failure' OR flagged` | 失败的，以及有标记的 |
+| `seconds < (SELECT avg(seconds) FROM episodes) / 2` | 短于平均长度一半的 |
+| `ORDER BY seconds` | 全部，从短到长 |
+
+可以使用这些列：
+
+| 列 | 含义 |
+|---|---|
+| `episode` | 编号 |
+| `task` | 列表中显示的任务 |
+| `seconds` `frames` | 保留部分的长度 |
+| `deleted` `trimmed` `new_task` | 是否标记为删除、已裁剪、已修改任务 |
+| `flagged` `bad_start` `bad_end` | 是否有[标记](#flags)：任意一种，或指定的一种 |
+| `label` | 录制工具记录的判定，例如 `success`；没有时为 `NULL` |
+
+输入时，右侧会显示符合条件的 episode 数量，或者错误的内容。按 ++right++ 可以补全列名。要修改条件，再按一次 ++slash++。
+
+筛选期间：
+
+- 前往上一个、下一个 episode 或标记的按键，只在显示的 episode 之间移动；
+- ++shift+d++ 把显示的 episode 全部标记为删除；如果已经全部标记，则取消标记；
+- ++shift+i++、++shift+o++ 和 ++shift+t++ 会优先选中显示的 episode；
+- [拆分](tools.md#split)中会自动填入它们的编号，直接执行就能得到只包含这些 episode 的新数据集。
+
+筛选只是隐藏其他 episode。**无论显示什么，保存和工具都针对整个数据集。** 工作过程中列表保持不变，即使某个 episode 已经不符合条件。按 ++slash++ 再按 ++enter++ 可以重新筛选。保存之后，仍然显示同样的 episode，只是使用新的编号。
 
 ## 删除 episode
 
@@ -62,7 +96,7 @@
 
 按 ++t++ 输入新的任务描述。下方会列出数据集中已有的任务：可以从中选择（按 ++tab++ 进入列表），也可以输入新的。修改只对这个 episode 生效。
 
-按 ++shift+t++ 可以批量修改：可以选择与当前 episode 任务相同的 episode，或者全部 episode。
+按 ++shift+t++ 可以批量修改：可以选择与当前 episode 任务相同的 episode、全部 episode，或[筛选](#filter)后显示的 episode。
 
 ## 选择曲线
 

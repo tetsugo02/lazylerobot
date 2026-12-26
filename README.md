@@ -38,6 +38,8 @@ the same on your own machine and over SSH.
   rule, only a few frames next to a cut are encoded again: it is quick, and the rest stays as it was.
 - **Flag now, trim later.** Go through all episodes once and flag bad starts and ends with a key.
   Then jump from flag to flag, or trim them all at once.
+- **Filter with SQL.** Show only the episodes you are after, such as `seconds < 5 AND NOT deleted` or
+  `label = 'success'`, and trim, mark or export all of them at once.
 - **Delete, rename, undo.** Mark episodes for deletion, change their task, and take back any step.
 - **Merge, split and more.** All operations of `lerobot-edit-dataset`: merge and split datasets,
   remove features, encode videos again, turn images into video, compute statistics, upload.
@@ -74,6 +76,7 @@ Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 | `i` / `o` / `x` | trim everything before / after this frame / undo the trimming |
 | `b` / `e` | flag a bad start / a bad end, and go on (`n` / `N`: to the flags) |
 | `I` / `O` | trim the start / the end of many episodes at once |
+| `/` / `D` | filter the episodes / mark all that are shown for deletion |
 | `d` / `t` | mark for deletion / change the task (`T`: of many episodes) |
 | `m` | tools: merge, split and more |
 | `c` | choose the curves (`a`: all or none) |

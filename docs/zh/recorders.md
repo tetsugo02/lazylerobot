@@ -51,4 +51,13 @@ class MyRecorderPlugin:
 
 `carry_over` 在其他处理全部完成之后、检查之前运行。请只从 `sources` 读取，只向 `target` 写入。
 
+如果你的录制工具记录了 episode 的成败，可以再加一个方法，这样就能按 `label` [筛选](editing.md#filter)：
+
+```python
+    def labels(self, root: Path) -> dict[int, str]:
+        """A word for each episode that has one, such as "success"."""
+        lines = (root / "meta/labels.txt").read_text().splitlines()
+        return {index: line for index, line in enumerate(lines) if line}
+```
+
 目前插件是 lazylerobot 的一部分。请把类放在 `src/lazylerobot/plugins/` 中，把它的实例（例如 `MyRecorderPlugin()`）加入该目录下 `__init__.py` 的 `PLUGINS`，然后提交 [pull request](https://github.com/tetsugo02/lazylerobot/blob/main/CONTRIBUTE.md)。[roboloom 的插件](https://github.com/tetsugo02/lazylerobot/blob/main/src/lazylerobot/plugins/roboloom.py)是一个完整的示例。

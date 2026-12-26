@@ -24,7 +24,8 @@ from textual.widgets.option_list import Option
 from lazylerobot.backends import lerobot as backend
 from lazylerobot.dataset.reader import Channel, Dataset, DatasetError, FloatArray
 from lazylerobot.edit import save as saving
-from lazylerobot.edit.operations import Operation, Split
+from lazylerobot.edit.filter import EpisodeTable
+from lazylerobot.edit.operations import Merge, Operation, Split, episode_ranges
 from lazylerobot.edit.save import size_on_disk
 from lazylerobot.edit.session import SIDES, EditSession, EpisodeEdit, Flags, Side, state_dir
 from lazylerobot.edit.trim import unused_frames
@@ -33,6 +34,7 @@ from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
 from lazylerobot.media.kitty import through_tmux
 from lazylerobot.media.pacing import SHARP, Pacer
 from lazylerobot.media.terminal import Terminal
+from lazylerobot.plugins import labels_of
 from lazylerobot.tui.dialogs import (
     ChannelDialog,
     ConfirmDialog,
@@ -40,10 +42,12 @@ from lazylerobot.tui.dialogs import (
     ProgressDialog,
     TextDialog,
 )
+from lazylerobot.tui.filterbar import FilterBar
 from lazylerobot.tui.timeline import Curve, CurvePanel, ScrubBar, TimelineWidget
 from lazylerobot.tui.tools import (
     DIALOGS,
     CutDialog,
+    SplitDialog,
     TasksDialog,
     ToolMenu,
     UploadDialog,
@@ -54,15 +58,16 @@ from lazylerobot.tui.tools import (
 from lazylerobot.tui.video import Painting, VideoPanel, camera_size
 
 HELP = """\
-space          play / pause       i  o     trim before / after here
-, .   ← →      one frame          x        undo all trimming
-shift ← →      ten frames         d        mark for deletion
-home end       ends of the kept part    t        change the task
-↑ ↓   k j      other episode      u        undo
-b  e           bad start / end    I  O     cut the start / end of many episodes
-n  N           next / prev. flag  T        change the task of many episodes
-c              choose curves
-ctrl+s  w      save, save as      m        merge, split and other tools
+space          play / pause          i  o     trim before / after here
+, .   ← →      one frame             x        undo all trimming
+shift ← →      ten frames            d        mark for deletion
+home end       ends of the kept part t        change the task
+↑ ↓   k j      other episode         u        undo
+b  e           bad start / end       I  O     trim many episodes
+n  N           next / previous flag  T        task of many episodes
+/              filter episodes       D        mark all that are shown
+c              choose curves         m        merge, split and more
+ctrl+s  w      save, save as
 
 Drag with the mouse
   curves, upper line of the bar   move through the episode
@@ -85,6 +90,7 @@ LONGEST_SETTLE = 0.5
 LOG = state_dir() / "save.log"
 
 FLAG = "bold magenta"
+LABEL = "bold cyan"
 
 OTHER_ROWS = 3
 """Rows of the status line and the scrub bar."""
@@ -117,6 +123,9 @@ class LazyLeRobot(App[None]):
         Binding("o", "cut('end')", "Trim end"),
         Binding("x", "keep_all", "Untrim"),
         Binding("d", "delete", "Delete"),
+        Binding("D", "delete_shown", "Delete all shown", show=False),
+        Binding("slash", "filter", "Filter", show=False),
+        Binding("escape", "clear_filter", "Show all", show=False),
         Binding("b", "flag('start')", "Bad start", show=False),
         Binding("e", "flag('end')", "Bad end", show=False),
         Binding("n", "next_flag(1)", "Next flag", show=False),
@@ -149,6 +158,15 @@ class LazyLeRobot(App[None]):
         self.overview = Static(id="dataset", markup=False)
         self.episodes = OptionList(id="episodes")
         self.episodes.can_focus = False
+        self.filter_bar = FilterBar(id="filter")
+        self.condition = ""
+        """The filter in use; empty when all episodes are shown."""
+        self.shown: list[int] = []
+        """The numbers of the episodes in the list, from top to bottom. A line of the list
+        says nothing about the number of its episode: always go through this."""
+        self._places: dict[int, int] = {}
+        """The other way round: at which line an episode is, if it is shown."""
+        self._labels: dict[int, str] = {}
         self.main = Vertical(id="main")
         self.session = self._session()
         self.episode = 0
@@ -189,6 +207,7 @@ class LazyLeRobot(App[None]):
                 yield self.status
                 yield self.curves
                 yield self.bar
+        yield self.filter_bar
         yield Footer()
 
     def on_mount(self) -> None:
@@ -215,19 +234,60 @@ class LazyLeRobot(App[None]):
     def length(self) -> int:
         return self.dataset.episodes[self.episode].length
 
-    def _load_dataset(self) -> None:
+    def _load_dataset(self, shown: list[int] | None = None) -> None:
+        """Show the dataset, and only ``shown`` of its episodes if a filter is in use."""
         if self._decoder is not None:
             self._decoder.stop()
         dataset, video = self.dataset, self.video
         self._decoder = Decoder(dataset, partial(self._deliver, dataset))
         video.set_cameras([(k, camera_size(dataset.features[k].shape)) for k in dataset.cameras])
         self.call_after_refresh(self._resized)
-        self.overview.update(
-            f"{dataset.name}\n{len(dataset.episodes)} episodes · {dataset.total_frames} frames"
-        )
+        try:
+            self._labels = labels_of(dataset.root)
+        except (OSError, ValueError) as error:  # the dataset itself is not to blame
+            self._labels = {}
+            self.notify(f"The labels cannot be read: {error}", severity="warning")
+        self.episode = min(self.episode, len(dataset.episodes) - 1)
+        if self.condition and shown:
+            self._show_only(self.condition, shown)
+        else:
+            self._show_only("", list(range(len(dataset.episodes))))
+
+    # --- which episodes are shown
+
+    def _table(self) -> EpisodeTable:
+        return EpisodeTable(self.dataset, self.session, self._labels)
+
+    def _show_only(self, condition: str, episodes: list[int]) -> None:
+        """Put these episodes into the list, and go to one of them."""
+        self.condition, self.shown = condition, episodes
+        self._places = {index: place for place, index in enumerate(episodes)}
         self.episodes.clear_options()
-        self.episodes.add_options([Option(self._episode_line(e.index)) for e in dataset.episodes])
-        self.show_episode(min(self.episode, len(dataset.episodes) - 1))
+        self.episodes.add_options([Option(self._episode_line(index)) for index in episodes])
+        dataset, total = self.dataset, len(self.dataset.episodes)
+        self.overview.update(
+            f"{dataset.name}\n"
+            + (
+                f"{len(episodes)} of {total} episodes"
+                if condition
+                else f"{total} episodes · {dataset.total_frames} frames"
+            )
+        )
+        self.filter_bar.show(condition, len(episodes), total)
+        self.show_episode(self.episode if self.episode in self._places else episodes[0])
+
+    def action_filter(self) -> None:
+        self._pause()
+        self.filter_bar.edit(self._table, len(self.dataset.episodes))
+
+    def on_filter_bar_applied(self, message: FilterBar.Applied) -> None:
+        self._show_only(message.condition, message.episodes)
+
+    def action_clear_filter(self) -> None:
+        if self.filter_bar.has_class("edited"):  # something else has been clicked since
+            self.filter_bar.action_leave()
+        elif self.condition:
+            self._show_only("", list(range(len(self.dataset.episodes))))
 
     def _episode_line(self, index: int) -> Text:
         episode, edit = self.dataset.episodes[index], self.session.get(index)
@@ -253,7 +313,7 @@ class LazyLeRobot(App[None]):
         self._pause()
         self.episode, self.frame = index, 0
         self.frame = self.session.kept(index)[0]
-        self.episodes.highlighted = index
+        self.episodes.highlighted = self._places.get(index)
         # The last picture stays until the new one is there.
         self._load_curves()
         self._refresh_position()
@@ -305,12 +365,15 @@ class LazyLeRobot(App[None]):
         if flags:
             sides = " and ".join(f"bad {side}" for side in SIDES if side in flags)
             status.append(f"{sides}   ", FLAG)
+        if label := self._labels.get(self.episode):
+            status.append(f"{label}   ", LABEL)
+        if self.episode not in self._places:
+            status.append("hidden by the filter   ", "dim")
         status.append(self.edit.task or self.dataset.episodes[self.episode].task, "italic")
         self.status.update(status, layout=False)  # it is always one line
 
     def _refresh_edits(self) -> None:
-        self.episodes.replace_option_prompt_at_index(self.episode, self._episode_line(self.episode))
-        self._refresh_position()
+        self._refresh_lines([self.episode])
 
     # --- pictures: decoder thread -> _waiting -> terminal, one at a time
 
@@ -467,13 +530,20 @@ class LazyLeRobot(App[None]):
         self._go(stop - 1 if end else start)
 
     def action_episode(self, step: int) -> None:
-        index = self.episode + step
-        if 0 <= index < len(self.dataset.episodes):
-            self.show_episode(index)
+        """Go up or down in the list."""
+        place = self._places.get(self.episode)
+        if place is None:  # hidden: it was opened to show what has been undone
+            beside = [e for e in self.shown if (e > self.episode) == (step > 0)]
+            if beside:
+                self.show_episode(min(beside) if step > 0 else max(beside))
+        elif 0 <= place + step < len(self.shown):
+            self.show_episode(self.shown[place + step])
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        if event.option_list.id == "episodes" and event.option_index != self.episode:
-            self.show_episode(event.option_index)
+        if event.option_list.id == "episodes":
+            index = self.shown[event.option_index]
+            if index != self.episode:
+                self.show_episode(index)
 
     def on_timeline_widget_stepped(self, message: TimelineWidget.Stepped) -> None:
         self.action_step(message.frames)
@@ -524,6 +594,21 @@ class LazyLeRobot(App[None]):
     def action_delete(self) -> None:
         self._stage(replace(self.edit, deleted=not self.edit.deleted))
 
+    def action_delete_shown(self) -> None:
+        if not self.condition:
+            self.notify("D is for the episodes that a filter shows: press / first")
+            return
+        delete = not all(self.session.get(index).deleted for index in self.shown)
+        if delete and not set(self._kept()) - self._places.keys():
+            self.notify("At least one episode has to stay", severity="warning")
+            return
+        count = self.session.apply_many(
+            {index: replace(self.session.get(index), deleted=delete) for index in self.shown}
+        )
+        self._refresh_lines(self.shown)
+        what = "marked for deletion" if delete else "no longer marked for deletion"
+        self.notify(f"{count} episodes {what}; u takes it back")
+
     # --- flags: a first look at all episodes, before cutting any
 
     def action_flag(self, side: Side) -> None:
@@ -536,27 +621,31 @@ class LazyLeRobot(App[None]):
             self.action_episode(1)
 
     def action_next_flag(self, step: int) -> None:
-        flagged = self.session.flagged()
-        if not flagged:
-            self.notify("No episode has a flag: b and e set them")
+        places = sorted(
+            (self._places[episode], SIDES.index(side))
+            for episode, side in self.session.flagged()
+            if episode in self._places
+        )
+        if not places:
+            who = "None of the episodes shown" if self.condition else "No episode"
+            self.notify(f"{who} has a flag: b and e set them")
             return
-        places = [(episode, SIDES.index(side)) for episode, side in flagged]
-        here = (self.episode, int(self.frame == self.session.kept(self.episode)[1] - 1))
+        at_end = self.frame == self.session.kept(self.episode)[1] - 1
+        here = (self._places.get(self.episode, -1), int(at_end))
         if step > 0:
-            found = next((n for n, place in enumerate(places) if place > here), 0)
+            place, side = next((p for p in places if p > here), places[0])
         else:
-            before = [n for n, place in enumerate(places) if place < here]
-            found = before[-1] if before else len(places) - 1
-        episode, side = flagged[found]
+            place, side = max((p for p in places if p < here), default=places[-1])
+        episode = self.shown[place]
         self.show_episode(episode)
-        if side == "end":
+        if SIDES[side] == "end":
             self._go(self.session.kept(episode)[1] - 1)
 
     @work
     async def action_cut_many(self, side: Side) -> None:
         self._pause()
         kept, task = self._kept(), self._task_of(self.episode)
-        choices = {
+        choices = self._shown_among(kept) | {
             f"episodes with a bad {side}": [e for e, s in self.session.flagged() if s == side],
             "episodes with the task of this one": [e for e in kept if self._task_of(e) == task],
             "all episodes": kept,
@@ -573,16 +662,30 @@ class LazyLeRobot(App[None]):
             text += f"\n{too_short} are too short for that and were left alone"
         self.notify(text)
 
+    def _shown_among(self, episodes: Iterable[int]) -> dict[str, list[int]]:
+        """What to choose first when many episodes are changed; nothing without a filter."""
+        if not self.condition:
+            return {}
+        return {"episodes that the filter shows": [e for e in episodes if e in self._places]}
+
     def _task_of(self, index: int) -> str:
         return self.session.get(index).task or self.dataset.episodes[index].task
 
     def _flags_left(self) -> str:
         """A line for the questions before something final; empty when there are no flags."""
-        count = len({episode for episode, _ in self.session.flagged()})
-        if not count:
+        flagged = {episode for episode, _ in self.session.flagged()}
+        if not flagged:
             return ""
-        what = "1 episode is" if count == 1 else f"{count} episodes are"
-        return f"\n{what} still flagged for a bad start or end (n shows them)."
+        what = "1 episode is" if len(flagged) == 1 else f"{len(flagged)} episodes are"
+        how = "n shows them" if flagged <= self._places.keys() else "the filter hides some"
+        return f"\n{what} still flagged for a bad start or end ({how})."
+
+    def _notes(self) -> str:
+        """What to know before something that is done to all episodes, a line for each."""
+        if not self.condition:
+            return self._flags_left()
+        total = len(self.dataset.episodes)
+        return f"{self._flags_left()}\nThe filter only hides: this is about all {total} episodes."
 
     def action_undo(self) -> None:
         episodes = self.session.undo()
@@ -591,7 +694,7 @@ class LazyLeRobot(App[None]):
             return
         self._refresh_lines(episodes)
         if self.episode not in episodes:
-            self.show_episode(episodes[0])
+            self.show_episode(next((e for e in episodes if e in self._places), episodes[0]))
 
     @work
     async def action_task(self) -> None:
@@ -641,7 +744,7 @@ class LazyLeRobot(App[None]):
         if not saving.is_replaceable(root):
             self.push_screen(MessageDialog(f"{root}\ncannot be replaced. Use w (save as)."))
             return
-        text = f"Replace {root}?\n\n{self._summary()}{self._flags_left()}\n\n"
+        text = f"Replace {root}?\n\n{self._summary()}{self._notes()}\n\n"
         if any(edit.deleted for edit in self.session.edits.values()):
             text += "Later episodes get new numbers: check what refers to them.\n"
         text += f"The original is moved to {saving.backup_path(root).parent}"
@@ -655,7 +758,7 @@ class LazyLeRobot(App[None]):
         root = self.dataset.root
         answer = await self.push_screen_wait(
             TextDialog(
-                f"Save as ({self._summary()}){self._flags_left()}",
+                f"Save as ({self._summary()}){self._notes()}",
                 f"{root.parent / root.name}_edited",
             )
         )
@@ -722,13 +825,16 @@ class LazyLeRobot(App[None]):
             text += "Checked. This dataset is unchanged."
         else:
             text += f"{result.episodes} episodes, {result.frames} frames, checked."
+            numbers = {k.source: k.index for k in saving.plan(self.dataset, self.session.edits)}
+            # A filter goes on showing the same episodes. It is not applied again: it could be
+            # about their numbers, which may be those of others now.
+            shown = [numbers[index] for index in self.shown if index in numbers]
             flags: dict[int, Flags] = {}
             if operation is None or result.backup is not None:
                 # The marks are part of the dataset now. The flags are still to be looked at.
-                for episode in saving.plan(self.dataset, self.session.edits):
-                    flags[episode.index] = self.session.flags_of(episode.source)
+                flags = {new: self.session.flags_of(old) for old, new in numbers.items()}
                 self.session.clear()
-            self.open_dataset(result.path, flags)
+            self.open_dataset(result.path, flags, [] if isinstance(operation, Merge) else shown)
         if result.unused_frames:
             text += (
                 f"\n\nWARNING: {result.unused_frames} trimmed frames are still in the videos.\n"
@@ -740,13 +846,18 @@ class LazyLeRobot(App[None]):
             text += "\n\nNot part of the new dataset:\n" + "\n".join(result.not_carried_over)
         self.push_screen(MessageDialog(text))
 
-    def open_dataset(self, path: Path, flags: Mapping[int, Flags] | None = None) -> None:
+    def open_dataset(
+        self,
+        path: Path,
+        flags: Mapping[int, Flags] | None = None,
+        shown: list[int] | None = None,
+    ) -> None:
         self.dataset = Dataset.open(path)
         self.session = self._session()
         if flags:
             self.session.restore_flags(flags)
         self.chosen = [c for c in self.chosen if c in self.dataset.channels]
-        self._load_dataset()
+        self._load_dataset(shown)
 
     # --- tools for the whole dataset
 
@@ -767,20 +878,25 @@ class LazyLeRobot(App[None]):
                 self.push_screen(MessageDialog(backend.INSTALL_HINT))
                 return
             dialog = DIALOGS[choice](self.dataset, self._kept(), self.session.dirty)
+            shown = sorted(self._places.keys() & set(self._kept()))
+            if isinstance(dialog, SplitDialog) and self.condition and shown:
+                dialog.parts = f"selected {' '.join(episode_ranges(shown))}"
             order = await self.push_screen_wait(dialog)
             if order is not None:
                 self._save(order.target, order.operation)
 
     @work
     async def action_tasks(self) -> None:
-        current = self._task_of(self.episode)
-        tasks = {e.index: self._task_of(e.index) for e in self.dataset.episodes}
-        same = [index for index, task in tasks.items() if task == current]
-        change = await self.push_screen_wait(TasksDialog(current, len(same), len(tasks)))
+        current, every = self._task_of(self.episode), range(len(self.dataset.episodes))
+        choices = self._shown_among(every) | {
+            "episodes with this task": [e for e in every if self._task_of(e) == current],
+            "all episodes": list(every),
+        }
+        change = await self.push_screen_wait(TasksDialog(current, choices))
         if change is None:
             return
         edits = {}
-        for index in tasks if change.everywhere else same:
+        for index in change.episodes:
             recorded = self.dataset.episodes[index].task
             task = None if change.task == recorded else change.task
             edits[index] = replace(self.session.get(index), task=task)
@@ -790,7 +906,8 @@ class LazyLeRobot(App[None]):
 
     def _refresh_lines(self, episodes: Iterable[int]) -> None:
         for index in episodes:
-            self.episodes.replace_option_prompt_at_index(index, self._episode_line(index))
+            if (place := self._places.get(index)) is not None:
+                self.episodes.replace_option_prompt_at_index(place, self._episode_line(index))
         self._refresh_position()
 
     @work
@@ -851,8 +968,8 @@ class LazyLeRobot(App[None]):
                 "trimmed ones. They would be uploaded too. To take them out first, cancel and\n"
                 "choose 'Remove trimmed frames from the videos' in the tools (m)."
             )
-        if flags := self._flags_left():
-            text += f"\n{flags}"
+        if notes := self._notes():
+            text += f"\n{notes}"
         return text
 
     def action_help(self) -> None:

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 
 @dataclass(frozen=True)
@@ -38,4 +38,13 @@ class SidecarPlugin(Protocol):
         ``sources`` are the datasets that have the files. There are several after a merge,
         and ``kept`` can then have episodes of datasets without them.
         """
+        ...
+
+
+@runtime_checkable
+class LabelPlugin(SidecarPlugin, Protocol):
+    """A plugin that also knows how the episodes have been judged."""
+
+    def labels(self, root: Path) -> Mapping[int, str]:
+        """A word for each episode that has one, such as ``success``."""
         ...

@@ -55,6 +55,16 @@ class MyRecorderPlugin:
 `carry_over` runs after everything else and before the check. Read from `sources` and write to
 `target` only.
 
+If your recorder notes how an episode went, add a method for it. People can then
+[filter](editing.md#filter) by `label`:
+
+```python
+    def labels(self, root: Path) -> dict[int, str]:
+        """A word for each episode that has one, such as "success"."""
+        lines = (root / "meta/labels.txt").read_text().splitlines()
+        return {index: line for index, line in enumerate(lines) if line}
+```
+
 Plugins are part of lazylerobot for now. Put the class in `src/lazylerobot/plugins/`, add an
 instance of it, such as `MyRecorderPlugin()`, to `PLUGINS` in `__init__.py` there, and send a
 [pull request](https://github.com/tetsugo02/lazylerobot/blob/main/CONTRIBUTE.md). The

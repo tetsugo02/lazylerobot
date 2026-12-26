@@ -46,6 +46,8 @@ frame rate，robot，feature（shape と name も），動画の codec が同じ
 
 割合は，LeRobot と同じく episode の順に割り当てます．余った episode は最後のものに入ります．番号は，一覧に見えているものです．削除の印を付けた episode があっても変わりません．
 
+[絞り込み](editing.md#filter) をしていると，表示中の episode が1つにまとめて入っています．たとえば，成功した episode だけの dataset を作れます．
+
 結果は1つの directory の中に，それぞれの名前の directory として書き出します．開いている dataset は変わりません．
 
 ## feature の削除 { #remove-features }

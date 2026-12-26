@@ -51,4 +51,13 @@ class MyRecorderPlugin:
 
 `carry_over` は，ほかの処理がすべて終わったあと，確認の前に呼ばれます．読むのは `sources` から，書くのは `target` だけにしてください．
 
+episode の成否などを recorder が記録しているなら，次の method も加えてください．`label` で [絞り込み](editing.md#filter) ができるようになります．
+
+```python
+    def labels(self, root: Path) -> dict[int, str]:
+        """A word for each episode that has one, such as "success"."""
+        lines = (root / "meta/labels.txt").read_text().splitlines()
+        return {index: line for index, line in enumerate(lines) if line}
+```
+
 今のところ，plugin は lazylerobot の一部です．class を `src/lazylerobot/plugins/` に置き，その instance（例：`MyRecorderPlugin()`）を同じ場所の `__init__.py` の `PLUGINS` に加えて，[pull request](https://github.com/tetsugo02/lazylerobot/blob/main/CONTRIBUTE.md) を送ってください．[roboloom 用の plugin](https://github.com/tetsugo02/lazylerobot/blob/main/src/lazylerobot/plugins/roboloom.py) が，そのまま見本になります．

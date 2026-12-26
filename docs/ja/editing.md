@@ -50,9 +50,43 @@ dataset 全体を整えるときは，まず全部の episode をひと通り見
 
 ## 多くの episode をまとめて trim する { #many }
 
-++shift+i++ は多くの episode の始まりを，++shift+o++ は終わりを，同じ frame 数だけ切ります．対象は，その側に旗がある episode，今の episode と同じ task の episode，すべての episode から選びます．先に，残したい最初か最後の frame に移動しておくと，frame 数が入った状態で開きます．
+++shift+i++ は多くの episode の始まりを，++shift+o++ は終わりを，同じ frame 数だけ切ります．対象は，その側に旗がある episode，今の episode と同じ task の episode，すべての episode から選びます．[絞り込み](#filter) をしているときは，表示中の episode も選べます．先に，残したい最初か最後の frame に移動しておくと，frame 数が入った状態で開きます．
 
 frame 数は，記録された端から数えます．すでにもっと切ってある部分は，そのままです．短すぎる episode は切りません．++u++ を押すと，まとめて元に戻ります．
+
+## episode を絞り込む { #filter }
+
+++slash++ を押すと，SQL の条件を書く行が開きます．書くのは `WHERE` のあとの部分です．++enter++ を押すと，条件に合う episode だけを表示します．++escape++ で，すべての表示に戻ります．
+
+| 条件 | 表示する episode |
+|---|---|
+| `seconds < 5 AND NOT deleted` | 5秒より短く，削除の印がないもの |
+| `task LIKE '%cube%'` | task にこの文字を含むもの（大文字と小文字は区別しない） |
+| `label = 'failure' OR flagged` | 失敗したものと，旗があるもの |
+| `seconds < (SELECT avg(seconds) FROM episodes) / 2` | 平均の半分より短いもの |
+| `ORDER BY seconds` | すべてを，短い順に |
+
+使える列は次のとおりです．
+
+| 列 | 内容 |
+|---|---|
+| `episode` | 番号 |
+| `task` | 一覧に見えている task |
+| `seconds` `frames` | 残す部分の長さ |
+| `deleted` `trimmed` `new_task` | 削除，trim，task の変更の印があるか |
+| `flagged` `bad_start` `bad_end` | [旗](#flags) があるか．`flagged` はどちらかの旗 |
+| `label` | recorder が記録した判定（`success` など）．なければ `NULL` |
+
+書いている間，条件に合う episode の数が右側に出ます．誤りがあれば，その内容が出ます．列の名前は ++right++ で補完できます．条件を直すときは，もう一度 ++slash++ を押します．
+
+絞り込んでいる間は，次のように動きます．
+
+- 前後の episode や旗へ移動するキーは，表示中の episode の中を動きます．
+- ++shift+d++ は，表示中のすべてに削除の印を付けます．すべてに付いているときは，外します．
+- ++shift+i++，++shift+o++，++shift+t++ では，表示中の episode が最初に選ばれています．
+- [split](tools.md#split) には，表示中の番号が入っています．そのまま実行すると，表示中の episode だけの dataset ができます．
+
+絞り込みは，ほかの episode を隠すだけです．**何を表示していても，保存と tool は dataset 全体に対して行います．** 作業中に条件に合わなくなった episode も，一覧に残ります．もう一度絞り込むには，++slash++，++enter++ と押します．保存したあとも，同じ episode を新しい番号で表示します．
 
 ## episode を削除する
 
@@ -62,7 +96,7 @@ frame 数は，記録された端から数えます．すでにもっと切っ�
 
 ++t++ を押すと，新しい task を入力できます．下に dataset の task の一覧が出るので，そこから選ぶか（++tab++ で一覧に移ります），新しく書きます．変わるのはその episode だけです．
 
-++shift+t++ では，まとめて変えられます．今の episode と同じ task の episode か，すべての episode かを選びます．
+++shift+t++ では，まとめて変えられます．今の episode と同じ task の episode，すべての episode，[絞り込み](#filter) で表示中の episode から選びます．
 
 ## 表示する curve を選ぶ
 
