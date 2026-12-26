@@ -34,6 +34,7 @@ from lazylerobot.dataset.reader import INFO, Dataset
 from lazylerobot.edit import operations as ops
 from lazylerobot.edit.operations import OperationError
 from lazylerobot.edit.save import is_replaceable, size_on_disk
+from lazylerobot.edit.session import Side
 from lazylerobot.edit.trim import unused_frames
 from lazylerobot.edit.upload import Upload
 from lazylerobot.tui.dialogs import STYLE
@@ -589,6 +590,70 @@ class TasksDialog(ModalScreen[TaskChange | None]):
         if event.value.strip():
             everywhere = self.query_one(RadioSet).pressed_index == 1
             self.dismiss(TaskChange(everywhere, event.value.strip()))
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+# --- the start or the end of many episodes
+
+
+@dataclass(frozen=True)
+class ManyCuts:
+    episodes: Sequence[int]
+    frames: int
+
+
+class CutDialog(ModalScreen[ManyCuts | None]):
+    """Cut the same number of frames off many episodes."""
+
+    DEFAULT_CSS = STYLE.format(name="CutDialog") + (
+        "CutDialog RadioSet { margin-top: 1; border: none; background: transparent; }"
+        "CutDialog #outcome { margin-top: 1; color: $text-muted; }"
+        "CutDialog #outcome.wrong { color: $text-error; }"
+    )
+    BINDINGS: ClassVar[list[BindingType]] = [("escape", "cancel", "Cancel")]
+
+    def __init__(
+        self, side: Side, choices: Mapping[str, Sequence[int]], frames: int, fps: float
+    ) -> None:
+        """``choices`` are the episodes to choose between, by what they are called."""
+        super().__init__()
+        self._side, self._choices, self._frames, self._fps = side, choices, frames, fps
+
+    def compose(self) -> ComposeResult:
+        first = next((name for name, episodes in self._choices.items() if episodes), None)
+        with Vertical():
+            yield Static(f"[b]Cut the {self._side} of many episodes[/b]")
+            with RadioSet():
+                for name, episodes in self._choices.items():
+                    yield RadioButton(
+                        f"{name} ({len(episodes)})", value=name == first, disabled=not episodes
+                    )
+            yield Static(f"Frames to cut, counted from the {self._side} of the recording")
+            yield Input(str(self._frames), id="frames")
+            yield Static(id="outcome", markup=False)
+
+    def on_mount(self) -> None:
+        self.query_one(Input).focus()
+
+    def _wanted(self) -> int | None:
+        text = self.query_one(Input).value.strip()
+        return int(text) if text.isdecimal() and int(text) > 0 else None
+
+    def on_input_changed(self) -> None:
+        frames, shown = self._wanted(), self.query_one("#outcome", Static)
+        shown.set_class(frames is None, "wrong")
+        shown.update(
+            "a whole number from 1"
+            if frames is None
+            else f"{frames / self._fps:.2f}s of each. What is cut already stays cut."
+        )
+
+    def on_input_submitted(self) -> None:
+        frames, chosen = self._wanted(), self.query_one(RadioSet).pressed_index
+        if frames is not None and chosen >= 0:
+            self.dismiss(ManyCuts(list(self._choices.values())[chosen], frames))
 
     def action_cancel(self) -> None:
         self.dismiss(None)

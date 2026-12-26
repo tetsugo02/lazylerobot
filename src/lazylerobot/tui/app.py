@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -26,7 +26,7 @@ from lazylerobot.dataset.reader import Channel, Dataset, DatasetError, FloatArra
 from lazylerobot.edit import save as saving
 from lazylerobot.edit.operations import Operation, Split
 from lazylerobot.edit.save import size_on_disk
-from lazylerobot.edit.session import EditSession, EpisodeEdit, state_dir
+from lazylerobot.edit.session import SIDES, EditSession, EpisodeEdit, Flags, Side, state_dir
 from lazylerobot.edit.trim import unused_frames
 from lazylerobot.edit.upload import Upload, UploadTask
 from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
@@ -42,6 +42,7 @@ from lazylerobot.tui.dialogs import (
 from lazylerobot.tui.timeline import Curve, CurvePanel, ScrubBar, TimelineWidget
 from lazylerobot.tui.tools import (
     DIALOGS,
+    CutDialog,
     TasksDialog,
     ToolMenu,
     UploadDialog,
@@ -57,7 +58,9 @@ space          play / pause       i  o     trim before / after here
 shift ← →      ten frames         d        mark for deletion
 home end       ends of the kept part    t        change the task
 ↑ ↓   k j      other episode      u        undo
-c              choose curves      T        change the task of many episodes
+b  e           bad start / end    I  O     cut the start / end of many episodes
+n  N           next / prev. flag  T        change the task of many episodes
+c              choose curves
 ctrl+s  w      save, save as      m        merge, split and other tools
 
 Drag with the mouse
@@ -79,6 +82,8 @@ LONGEST_SETTLE = 0.5
 
 
 LOG = state_dir() / "save.log"
+
+FLAG = "bold magenta"
 
 OTHER_ROWS = 3
 """Rows of the status line and the scrub bar."""
@@ -111,6 +116,12 @@ class LazyLeRobot(App[None]):
         Binding("o", "cut('end')", "Trim end"),
         Binding("x", "keep_all", "Untrim"),
         Binding("d", "delete", "Delete"),
+        Binding("b", "flag('start')", "Bad start", show=False),
+        Binding("e", "flag('end')", "Bad end", show=False),
+        Binding("n", "next_flag(1)", "Next flag", show=False),
+        Binding("N", "next_flag(-1)", "Previous flag", show=False),
+        Binding("I", "cut_many('start')", "Trim many starts", show=False),
+        Binding("O", "cut_many('end')", "Trim many ends", show=False),
         Binding("t", "task", "Task"),
         Binding("T", "tasks", "Tasks", show=False),
         Binding("c", "channels", "Curves"),
@@ -224,13 +235,17 @@ class LazyLeRobot(App[None]):
         if mark == " " and edit.task is not None:
             mark = "✎"
         line = Text(no_wrap=True, overflow="ellipsis")
+        flags = self.session.flags_of(index)
+        letters = ("b" if "start" in flags else " ") + ("e" if "end" in flags else " ")
         line.append(f"{index:>4} {mark} ", "bold")
-        line.append(f"{(end - start) / self.dataset.fps:6.1f}s  ")
+        line.append(letters)
+        line.append(f"{(end - start) / self.dataset.fps:5.1f}s  ")
         line.append(edit.task or episode.task, "dim")
         if edit.deleted:
             line.stylize("strike red")
         elif not edit.is_empty:
             line.stylize("yellow")
+        line.stylize(FLAG, 7, 9)
         return line
 
     def show_episode(self, index: int) -> None:
@@ -285,6 +300,10 @@ class LazyLeRobot(App[None]):
             status.append(
                 f"keeps {start}-{end - 1} ({end - start} frames, {seconds:.2f}s)   ", "yellow"
             )
+        flags = self.session.flags_of(self.episode)
+        if flags:
+            sides = " and ".join(f"bad {side}" for side in SIDES if side in flags)
+            status.append(f"{sides}   ", FLAG)
         status.append(self.edit.task or self.dataset.episodes[self.episode].task, "italic")
         self.status.update(status, layout=False)  # it is always one line
 
@@ -467,29 +486,92 @@ class LazyLeRobot(App[None]):
             self._go(message.frame)
         if message.done:
             if self._before_drag is not None:
-                self.session.apply(self.episode, self.edit, before=self._before_drag)
+                settled = None if message.handle == "playhead" else message.handle
+                before = self._before_drag
+                self.session.apply(self.episode, self.edit, before=before, settled=settled)
                 self._before_drag = None
+                self._refresh_edits()
             if self._resume:
                 self._resume = False
                 self._play()
 
     # --- edits
 
-    def _stage(self, edit: EpisodeEdit) -> None:
-        self.session.apply(self.episode, edit)
+    def _stage(self, edit: EpisodeEdit, settled: Side | None = None) -> None:
+        self.session.apply(self.episode, edit, settled=settled)
         self._refresh_edits()
 
     def action_cut(self, side: str) -> None:
         if side == "start":
-            self._stage(self.session.moved(self.episode, start=self.frame))
+            self._stage(self.session.moved(self.episode, start=self.frame), "start")
         else:
-            self._stage(self.session.moved(self.episode, end=self.frame + 1))
+            self._stage(self.session.moved(self.episode, end=self.frame + 1), "end")
 
     def action_keep_all(self) -> None:
         self._stage(replace(self.edit, start=0, end=None))
 
     def action_delete(self) -> None:
         self._stage(replace(self.edit, deleted=not self.edit.deleted))
+
+    # --- flags: a first look at all episodes, before cutting any
+
+    def action_flag(self, side: Side) -> None:
+        if self.edit.deleted:
+            self.notify("It is marked for deletion")
+            return
+        is_set = self.session.flag(self.episode, side)
+        self._refresh_edits()
+        if is_set:
+            self.action_episode(1)
+
+    def action_next_flag(self, step: int) -> None:
+        flagged = self.session.flagged()
+        if not flagged:
+            self.notify("No episode has a flag: b and e set them")
+            return
+        places = [(episode, SIDES.index(side)) for episode, side in flagged]
+        here = (self.episode, int(self.frame == self.session.kept(self.episode)[1] - 1))
+        if step > 0:
+            found = next((n for n, place in enumerate(places) if place > here), 0)
+        else:
+            before = [n for n, place in enumerate(places) if place < here]
+            found = before[-1] if before else len(places) - 1
+        episode, side = flagged[found]
+        self.show_episode(episode)
+        if side == "end":
+            self._go(self.session.kept(episode)[1] - 1)
+
+    @work
+    async def action_cut_many(self, side: Side) -> None:
+        self._pause()
+        kept, task = self._kept(), self._task_of(self.episode)
+        choices = {
+            f"episodes with a bad {side}": [e for e, s in self.session.flagged() if s == side],
+            "episodes with the task of this one": [e for e in kept if self._task_of(e) == task],
+            "all episodes": kept,
+        }
+        frames = self.frame if side == "start" else self.length - 1 - self.frame
+        dialog = CutDialog(side, choices, max(1, frames), self.dataset.fps)
+        cuts = await self.push_screen_wait(dialog)
+        if cuts is None:
+            return
+        count, too_short = self.session.cut_many(cuts.episodes, side, cuts.frames)
+        self._refresh_lines(cuts.episodes)
+        text = f"{count} episodes changed; u takes it back"
+        if too_short:
+            text += f"\n{too_short} are too short for that and were left alone"
+        self.notify(text)
+
+    def _task_of(self, index: int) -> str:
+        return self.session.get(index).task or self.dataset.episodes[index].task
+
+    def _flags_left(self) -> str:
+        """A line for the questions before something final; empty when there are no flags."""
+        count = len({episode for episode, _ in self.session.flagged()})
+        if not count:
+            return ""
+        what = "1 episode is" if count == 1 else f"{count} episodes are"
+        return f"\n{what} still flagged for a bad start or end (n shows them)."
 
     def action_undo(self) -> None:
         episodes = self.session.undo()
@@ -548,7 +630,7 @@ class LazyLeRobot(App[None]):
         if not saving.is_replaceable(root):
             self.push_screen(MessageDialog(f"{root}\ncannot be replaced. Use w (save as)."))
             return
-        text = f"Replace {root}?\n\n{self._summary()}\n\n"
+        text = f"Replace {root}?\n\n{self._summary()}{self._flags_left()}\n\n"
         if any(edit.deleted for edit in self.session.edits.values()):
             text += "Later episodes get new numbers: check what refers to them.\n"
         text += f"The original is moved to {saving.backup_path(root).parent}"
@@ -561,7 +643,10 @@ class LazyLeRobot(App[None]):
             return
         root = self.dataset.root
         answer = await self.push_screen_wait(
-            TextDialog(f"Save as ({self._summary()})", f"{root.parent / root.name}_edited")
+            TextDialog(
+                f"Save as ({self._summary()}){self._flags_left()}",
+                f"{root.parent / root.name}_edited",
+            )
         )
         if answer is not None:
             self._save(Path(answer).expanduser())
@@ -626,9 +711,13 @@ class LazyLeRobot(App[None]):
             text += "Checked. This dataset is unchanged."
         else:
             text += f"{result.episodes} episodes, {result.frames} frames, checked."
+            flags: dict[int, Flags] = {}
             if operation is None or result.backup is not None:
-                self.session.clear()  # the marks are part of the dataset now
-            self.open_dataset(result.path)
+                # The marks are part of the dataset now. The flags are still to be looked at.
+                for episode in saving.plan(self.dataset, self.session.edits):
+                    flags[episode.index] = self.session.flags_of(episode.source)
+                self.session.clear()
+            self.open_dataset(result.path, flags)
         if result.unused_frames:
             text += (
                 f"\n\nWARNING: {result.unused_frames} trimmed frames are still in the videos.\n"
@@ -640,9 +729,11 @@ class LazyLeRobot(App[None]):
             text += "\n\nNot part of the new dataset:\n" + "\n".join(result.not_carried_over)
         self.push_screen(MessageDialog(text))
 
-    def open_dataset(self, path: Path) -> None:
+    def open_dataset(self, path: Path, flags: Mapping[int, Flags] | None = None) -> None:
         self.dataset = Dataset.open(path)
         self.session = self._session()
+        if flags:
+            self.session.restore_flags(flags)
         self.chosen = [c for c in self.chosen if c in self.dataset.channels]
         self._load_dataset()
 
@@ -671,8 +762,8 @@ class LazyLeRobot(App[None]):
 
     @work
     async def action_tasks(self) -> None:
-        current = self.edit.task or self.dataset.episodes[self.episode].task
-        tasks = {e.index: self.session.get(e.index).task or e.task for e in self.dataset.episodes}
+        current = self._task_of(self.episode)
+        tasks = {e.index: self._task_of(e.index) for e in self.dataset.episodes}
         same = [index for index, task in tasks.items() if task == current]
         change = await self.push_screen_wait(TasksDialog(current, len(same), len(tasks)))
         if change is None:
@@ -749,6 +840,8 @@ class LazyLeRobot(App[None]):
                 "trimmed ones. They would be uploaded too. To take them out first, cancel and\n"
                 "choose 'Remove trimmed frames from the videos' in the tools (m)."
             )
+        if flags := self._flags_left():
+            text += f"\n{flags}"
         return text
 
     def action_help(self) -> None:

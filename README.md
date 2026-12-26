@@ -36,6 +36,8 @@ the same on your own machine and over SSH.
   Ghostty and Kitty and as coloured blocks elsewhere.
 - **Trim with the mouse.** Drag the ends of the bar, or press `i` and `o`. As a
   rule, only a few frames next to a cut are encoded again: it is quick, and the rest stays as it was.
+- **Flag now, trim later.** Go through all episodes once and flag bad starts and ends with a key.
+  Then jump from flag to flag, or trim them all at once.
 - **Delete, rename, undo.** Mark episodes for deletion, change their task, and take back any step.
 - **Merge, split and more.** All operations of `lerobot-edit-dataset`: merge and split datasets,
   remove features, encode videos again, turn images into video, compute statistics, upload.
@@ -70,6 +72,8 @@ Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 | `,` `.` or `←` `→` | one frame; ten with `shift` |
 | `↑` `↓` or `k` `j` | previous / next episode |
 | `i` / `o` / `x` | trim everything before / after this frame / undo the trimming |
+| `b` / `e` | flag a bad start / a bad end, and go on (`n` / `N`: to the flags) |
+| `I` / `O` | trim the start / the end of many episodes at once |
 | `d` / `t` | mark for deletion / change the task (`T`: of many episodes) |
 | `m` | tools: merge, split and more |
 | `c` | choose the curves (`a`: all or none) |

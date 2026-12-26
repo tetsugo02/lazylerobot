@@ -38,6 +38,35 @@ For an exact cut, drag roughly, then step with ++comma++ and ++period++ and pres
 
 ++x++ undoes the trimming of the episode. An episode keeps at least two frames.
 
+## Flag now, trim later { #flags }
+
+To clean a whole dataset, first go through all episodes and only flag what is wrong:
+
+| Key | |
+|---|---|
+| ++b++ | the start is bad: flag it and go to the next episode |
+| ++e++ | the end is bad: the same |
+| ++n++ ++shift+n++ | next / previous flag |
+
+The list shows `b` and `e` for the flags. Press the key again to remove one. For an episode with
+both, press ++b++, ++k++ and ++e++.
+
+++n++ then opens the flagged episodes one after the other, at the first frame for a bad start and at
+the last one for a bad end. The flag is gone as soon as you decide with ++i++ or ++o++ or by dragging
+that end, also when you keep all frames.
+
+Flags are notes for yourself. Saving does nothing about them, but says how many are left, and they
+stay with their episodes when those get new numbers. They are remembered when you quit.
+
+## Trim many episodes at once { #many }
+
+++shift+i++ cuts the same number of frames off the start of many episodes, and ++shift+o++ off the
+end: those with a flag for that side, those with the same task as this one, or all. Go to the first
+or the last frame you want to keep before, and the number is filled in.
+
+The number is counted from the end of the recording. What you have cut already stays cut, and
+episodes that are too short are left alone. ++u++ takes back all of it.
+
 ## Delete an episode
 
 ++d++ marks the episode for deletion. Press it again to keep the episode. At least one episode has
