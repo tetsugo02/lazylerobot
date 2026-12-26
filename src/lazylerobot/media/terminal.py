@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lazylerobot.media.kitty import TEMPORARY_PREFIX, Transfer, command
+from lazylerobot.media.pacing import Asks
 
 ImageMode = Literal["kitty", "blocks"]
 
@@ -37,6 +38,21 @@ class Terminal:
     name: str = ""
     tmux: bool = False
     remote: bool = False
+    has_keyboard: bool = True
+    """In tmux: whether what is typed goes to the pane of this program, at the start."""
+
+    @property
+    def asks(self) -> Asks:
+        """When it can be asked whether it has read everything.
+
+        Tmux would answer by itself, and at once, but pictures go through it to the terminal
+        around it. When that one answers, tmux takes it for something that was typed, and
+        hands it to the pane that has the keyboard. That is this one only for sure when the
+        program has just been started in it.
+        """
+        if not (self.tmux and self.images == "kitty"):
+            return "always"
+        return "once" if self.has_keyboard else "never"
 
 
 def is_remote() -> bool:
@@ -46,12 +62,12 @@ def is_remote() -> bool:
 def detect(images: Literal["auto", "kitty", "blocks"] = "auto") -> Terminal:
     remote = is_remote()
     if os.environ.get("TMUX"):
-        name, passes = _ask_tmux()
+        name, passes, has_keyboard = _ask_tmux()
         capable = passes and any(known in name for known in PLACEHOLDER_TERMINALS)
         mode: ImageMode = (
             "kitty" if images == "kitty" or (images == "auto" and capable) else "blocks"
         )
-        return Terminal(mode, name=name, tmux=True, remote=remote)
+        return Terminal(mode, name=name, tmux=True, remote=remote, has_keyboard=has_keyboard)
 
     with tempfile.NamedTemporaryFile(prefix=TEMPORARY_PREFIX, delete=False) as file:
         file.write(b"\0\0\0")
@@ -118,7 +134,10 @@ def _ask(questions: bytes, timeout: float = 1.0) -> bytes:
         os.close(terminal)
 
 
-def _ask_tmux() -> tuple[str, bool]:
+def _ask_tmux() -> tuple[str, bool, bool]:
+    """The terminal around tmux, whether pictures can pass, and whether this pane has the
+    keyboard."""
+
     def tmux(*arguments: str) -> str:
         try:
             done = subprocess.run(
@@ -129,4 +148,8 @@ def _ask_tmux() -> tuple[str, bool]:
         return done.stdout.strip().lower()
 
     name = tmux("display-message", "-p", "#{client_termtype} #{client_termname}")
-    return name, tmux("show-options", "-Apv", "allow-passthrough") in ("on", "all")
+    passes = tmux("show-options", "-Apv", "allow-passthrough") in ("on", "all")
+    # Without a target, tmux would tell of the pane that has the keyboard, whichever that is.
+    pane = os.environ.get("TMUX_PANE", "")
+    state = tmux("display-message", "-p", "-t", pane, "#{pane_active}#{window_active}")
+    return name, passes, state == "11"

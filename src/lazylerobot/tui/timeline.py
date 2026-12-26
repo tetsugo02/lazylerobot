@@ -11,6 +11,7 @@ import numpy.typing as npt
 from rich.segment import Segment
 from rich.style import Style
 from textual import events
+from textual.geometry import Region
 from textual.message import Message
 from textual.strip import Strip
 from textual.widget import Widget
@@ -83,10 +84,20 @@ class TimelineWidget(Widget):
         return Scale(self.frames, max(1, self.size.width))
 
     def show(self, frames: int, playhead: int, kept: tuple[int, int], deleted: bool) -> None:
-        state = (frames, playhead, kept, deleted)
-        if state != (self.frames, self.playhead, self.kept, self.deleted):
-            self.frames, self.playhead, self.kept, self.deleted = state
+        old, same = self.playhead, (frames, kept, deleted) == (self.frames, self.kept, self.deleted)
+        self.frames, self.playhead, self.kept, self.deleted = frames, playhead, kept, deleted
+        if not same:
             self.refresh()
+        elif playhead != old and (touched := self.touched(old, playhead)):
+            self.refresh(*touched)
+
+    def touched(self, old: int, new: int) -> list[Region]:
+        """What looks different when only the playhead moves. It moves all the time while an
+        episode is played, and over a slow connection the whole widget is a lot to send."""
+        columns = {self.scale.column(old), self.scale.column(new)}
+        if len(columns) == 1:
+            return []
+        return [Region(column, 0, 1, self.size.height) for column in sorted(columns)]
 
     def handle_at(self, x: float, y: float) -> Handle:
         return "playhead"
@@ -145,6 +156,9 @@ class ScrubBar(TimelineWidget):
         if min(start, end) > self.REACH:
             return "playhead"
         return "start" if start <= end else "end"
+
+    def touched(self, old: int, new: int) -> list[Region]:
+        return [Region(region.x, 0, 1, 1) for region in super().touched(old, new)]
 
     def _explanation(self) -> str:
         if self.deleted:
@@ -226,6 +240,10 @@ class CurvePanel(TimelineWidget):
         )
         self._drawn: tuple[object, list[Strip]] | None = None
         self._styles = [Style.parse(colour) for colour in COLOURS]
+
+    def touched(self, old: int, new: int) -> list[Region]:
+        legend = Region(0, 0, self.size.width, 1)  # it has the values at the playhead
+        return [legend, *super().touched(old, new)]
 
     def set_curves(self, curves: Sequence[Curve]) -> None:
         self._curves, self._cells, self._drawn = curves, None, None

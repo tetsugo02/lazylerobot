@@ -32,3 +32,5 @@ set -g mouse on
 ```
 
 用 `tmux source-file ~/.tmux.conf` 重新加载。如果没有第一行，画面会显示为彩色方块。
+
+在 tmux 中，lazylerobot 只在发送第一幅画面时测量一次连接速度。如果之后连接速度变化很大，请重新启动 lazylerobot。

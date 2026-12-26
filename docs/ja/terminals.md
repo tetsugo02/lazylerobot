@@ -32,3 +32,5 @@ set -g mouse on
 ```
 
 `tmux source-file ~/.tmux.conf` で読み直します．1行目がないと，色つきの block で表示します．
+
+tmux の中では，回線の速さを，最初の映像を送るときに1回だけ測ります．そのあとで回線の速さが大きく変わったときは，lazylerobot を起動し直してください．
