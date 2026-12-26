@@ -8,17 +8,19 @@ import re
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from PIL import Image
 
-from lazylerobot.dataset.reader import Dataset, DatasetError
+from lazylerobot.dataset.reader import Dataset, DatasetError, Episode
 from lazylerobot.media import kitty
-from lazylerobot.media.decoder import VideoSource
+from lazylerobot.media.decoder import ImageSource, VideoSource
 from lazylerobot.media.kitty import Colours, Transfer
-from lazylerobot.media.pacing import MOVING, Pacer
+from lazylerobot.media.pacing import Pacer
 from lazylerobot.media.terminal import interpret
 from lazylerobot.tui.timeline import Scale
-from lazylerobot.tui.video import arrange
+from lazylerobot.tui.video import arrange, half_blocks
 
 GHOSTTY = b"\x1b_Gi=31;OK\x1b\\\x1bP>|ghostty 1.3.0\x1b\\\x1b[6;34;16t\x1b[?62;22c"
 
@@ -44,28 +46,68 @@ def test_every_column_and_both_ends_can_be_reached(frames: int, columns: int) ->
         assert abs(scale.column(scale.frame(column + 0.5)) - column) <= max(1, columns / frames)
 
 
-def test_moving_pictures_adapt_to_the_link() -> None:
-    pacer, now = Pacer(round_trip=0.02), 0.0
-    for _ in range(10):
-        assert pacer.ready(now)
-        pacer.sent(now)
-        assert not pacer.ready(now)
-        now += 0.5
-        pacer.answered(now)
-    assert pacer.quality.scale == 0.5  # never too small to recognise
-    for _ in range(40):
-        pacer.sent(now)
-        now += 0.03
-        pacer.answered(now)
-    assert pacer.quality == MOVING[0]
+SIZES = (390_000, 160_000, 100_000, 60_000)
+
+
+def over_a_link(pacer: Pacer, rate: float, there_and_back: float, seconds: float = 12) -> int:
+    """How many pictures arrive when there is always one to send."""
+    now, free, arrivals, shown = 0.0, 0.0, list[float](), 0
+    while now < seconds:
+        while arrivals and arrivals[0] <= now:
+            pacer.answered(arrivals.pop(0))
+            shown += 1
+        if pacer.ready(now):
+            size = SIZES[pacer.level]
+            pacer.sent(now, size, pacer.level)
+            free = max(now, free) + size / rate
+            arrivals.append(free + there_and_back)
+        now += 0.002
+    return shown
+
+
+@pytest.mark.parametrize("remote", [False, True])
+@pytest.mark.parametrize(
+    ("megabits", "level", "pictures"),
+    [(100, 0, 25), (35, 1, 20), (18, 2, 18), (5, 3, 9), (1, 3, 0.8)],
+)
+def test_moving_pictures_adapt_to_the_link(
+    megabits: float, level: int, pictures: float, remote: bool
+) -> None:
+    for there_and_back in (0.005, 0.05, 0.2):
+        pacer = Pacer(remote, round_trip=there_and_back)
+        shown = over_a_link(pacer, megabits * 1e6 / 8, there_and_back)
+        assert pacer.level == level
+        assert shown / 12 >= pictures * 0.8
+
+
+def test_pictures_do_not_pile_up_on_the_way() -> None:
+    pacer = Pacer(round_trip=0.05)
+    pacer.sent(0.0, 100_000, 3)
+    assert not pacer.ready(0.1)  # nothing is known yet: one at a time
+    pacer.answered(0.15)  # 0.1 s of sending: a megabyte in a second
+    pacer.sent(0.15, 100_000, 3)
+    assert not pacer.ready(0.15) and pacer.ready(0.24)  # the first one is still under way
+    wait = pacer.wait(0.15)
+    assert wait is not None and pacer.ready(0.15 + wait + 0.001)
+
+
+def test_a_late_answer_is_taken_as_one() -> None:
+    pacer = Pacer()
+    pacer.sent(0.0, 1000)
+    assert pacer.ready(1.1)  # given up
+    pacer.sent(1.1, 1000)
+    pacer.answered(1.2)
+    pacer.sent(1.3, 1000)
+    pacer.answered(1.35)
+    assert pacer.rate is not None and pacer.ready(1.36)
 
 
 def test_a_terminal_that_never_answers_still_gets_pictures() -> None:
     pacer = Pacer()
-    pacer.sent(0.0)
+    pacer.sent(0.0, 1000)
     assert not pacer.ready(0.5)
     assert pacer.ready(1.1)
-    pacer.sent(1.1)
+    pacer.sent(1.1, 1000)
     assert pacer.ready(1.25)
 
 
@@ -119,3 +161,33 @@ def test_other_directories_are_refused(tmp_path: Path) -> None:
     (tmp_path / "meta/info.json").write_text('{"codebase_version": "v2.1", "features": {}}')
     with pytest.raises(DatasetError, match=r"only v3\.0"):
         Dataset.open(tmp_path)
+
+
+def test_blocks_of_one_colour_are_sent_together() -> None:
+    picture = np.zeros((4, 6, 3), dtype=np.uint8)
+    picture[0, 3:] = (200, 100, 50)
+    first, second = half_blocks(picture)
+    assert [segment.text for segment in first] == ["▀▀▀", "▀▀▀"]
+    assert [segment.text for segment in second] == ["▀" * 6]
+    assert first[0].style != first[1].style
+    picture[0, 3:] += 9  # a little noise
+    assert len(half_blocks(picture, Colours.PALETTE)[0]) == 2
+
+
+def test_stored_pictures_are_read_in_the_order_of_their_frames(tmp_path: Path) -> None:
+    colours = [10, 20, 30, 40]
+    cells = []
+    for number, colour in enumerate(colours):
+        data = io.BytesIO()
+        Image.new("RGB", (8, 6), (colour, 0, 0)).save(data, "PNG")
+        (tmp_path / f"{number}.png").write_bytes(data.getvalue())
+        # LeRobot puts them into the table, or only says where they are.
+        cells.append({"bytes": None if number == 2 else data.getvalue(), "path": f"{number}.png"})
+    order = [2, 0, 3, 1]
+    table = pa.table(
+        {"top": [cells[n] for n in order], "frame_index": order, "episode_index": [0] * 4}
+    )
+    pq.write_table(table, tmp_path / "data.parquet")
+    episode = Episode(0, 4, "", tmp_path / "data.parquet", {})
+    source = ImageSource(Dataset(tmp_path, {"fps": 30}, {}, [episode], [], {}), episode, "top")
+    assert [int(source.read(n, (8, 6))[0, 0, 0]) for n in range(4)] == colours
