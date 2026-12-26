@@ -10,7 +10,9 @@ from typing import Any
 import numpy as np
 
 from lazylerobot.backends import lerobot as backend
-from lazylerobot.dataset.reader import Dataset
+from lazylerobot.dataset.reader import Dataset, VideoSlice
+from lazylerobot.edit.trim import unused_frames
+from lazylerobot.media.cut import CannotCut, Packets, read_packets
 from lazylerobot.plugins.base import KeptEpisode
 
 MAX_REENCODED_DIFFERENCE = 0.1
@@ -43,8 +45,13 @@ def verify(
     kept: Sequence[KeptEpisode],
     built: Path,
     removed: frozenset[str] = frozenset(),
+    unused: int = 0,
 ) -> None:
-    """Check the first and the last frame of every episode against where it came from."""
+    """Check the first and the last frame of every episode against where it came from.
+
+    Where a video was cut, the frames next to the ones that were encoded again are checked too.
+    ``unused`` is how many frames may be in the videos that belong to no episode.
+    """
     result = Dataset.open(built)
     lengths = [k.end - k.start for k in kept]
     if [e.length for e in result.episodes] != lengths:
@@ -57,7 +64,10 @@ def verify(
     if len(after.frames) != sum(lengths):
         raise CheckFailed(f"LeRobot reads {len(after.frames)} frames, not {sum(lengths)}")
 
-    reencoded = _Reencoded()
+    if (found := unused_frames(result)) > unused:
+        raise CheckFailed(f"{found} frames in the videos belong to no episode")
+
+    reencoded, copies = _Reencoded(), _Copies()
     before = {root: _Opened(dataset) for root, dataset in sources.items()}
     for episode, length in zip(kept, lengths, strict=True):
         origin = before[episode.dataset]
@@ -65,12 +75,15 @@ def verify(
         task = recorded.task if episode.task is None else episode.task
         new_videos = result.episodes[episode.index].videos
         copied = {
-            key
+            key: copies.between(
+                (recorded.videos[key], episode.start, origin.dataset.fps),
+                (video, 0, result.fps),
+                length,
+            )
             for key, video in new_videos.items()
             if key in recorded.videos
-            and filecmp.cmp(recorded.videos[key].path, video.path, shallow=False)
         }
-        for offset in (0, length - 1):
+        for offset in sorted({0, length - 1}.union(*(c.edges() for c in copied.values()))):
             frame = episode.start + offset
             where = f"episode {episode.source} of {origin.dataset.name}, frame {frame}"
             old = origin.read(episode.source, frame)
@@ -82,7 +95,7 @@ def verify(
             for key in old.keys() - NUMBERING - removed:
                 if _same(old[key], new[key]):
                     continue
-                if key not in new_videos or key in copied:
+                if key not in new_videos or (key in copied and copied[key].has(offset)):
                     raise CheckFailed(f"{where} differs in {key}")
                 reencoded.compare(origin, episode.source, frame, key, old[key], new[key], where)
     reencoded.finish()
@@ -92,6 +105,66 @@ def _same(old: object, new: object) -> bool:
     if isinstance(old, np.ndarray) and isinstance(new, np.ndarray):
         return np.array_equal(old, new, equal_nan=old.dtype.kind == "f")
     return bool(old == new)
+
+
+Place = tuple[VideoSlice, int, float]
+"""Where frames begin: a slice of a video, the first frame in it, and the frame rate."""
+
+
+class _Copied:
+    """Which frames of an episode are copies of what was recorded, so that they have to be
+    exactly the same."""
+
+    def __init__(self, old: tuple[Packets, int], new: tuple[Packets, int], length: int) -> None:
+        self._old, self._new, self._length = old, new, length
+
+    def has(self, offset: int) -> bool:
+        (old, old_first), (new, new_first) = self._old, self._new
+        return old.needed(old_first + offset) == new.needed(new_first + offset)
+
+    def edges(self) -> set[int]:
+        """The outermost copied frames, when there are others before or behind them."""
+        copied = (n for n in range(self._length) if self.has(n))
+        first = next(copied, None)
+        if first is None:
+            return set()
+        return {first, next(n for n in reversed(range(self._length)) if self.has(n))}
+
+
+class _AllOrNothing(_Copied):
+    """For files that are not built as expected: they are the same, or nothing is known."""
+
+    def __init__(self, same: bool) -> None:
+        self._same = same
+
+    def has(self, offset: int) -> bool:
+        return self._same
+
+    def edges(self) -> set[int]:
+        return set()
+
+
+class _Copies:
+    def __init__(self) -> None:
+        self._packets: dict[Path, Packets] = {}
+
+    def _read(self, path: Path, fps: float) -> Packets:
+        if path not in self._packets:
+            self._packets[path] = read_packets(path, fps)
+        return self._packets[path]
+
+    def between(self, old: Place, new: Place, length: int) -> _Copied:
+        try:
+            one, other = (
+                (self._read(video.path, fps), round(video.start * fps) + first)
+                for video, first, fps in (old, new)
+            )
+        except CannotCut:
+            return _AllOrNothing(filecmp.cmp(old[0].path, new[0].path, shallow=False))
+        for packets, first in (one, other):
+            if first + length > len(packets):
+                raise CheckFailed("an episode reaches beyond the end of its video")
+        return _Copied(one, other, length)
 
 
 class _Reencoded:

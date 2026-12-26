@@ -19,7 +19,12 @@ from lazylerobot.backends import lerobot as backend
 from lazylerobot.dataset.reader import Dataset
 from lazylerobot.edit import operations as ops
 from lazylerobot.edit.session import EpisodeEdit, edits_from_json, edits_to_json
-from lazylerobot.edit.trim import complete_episodes, trim_dataset
+from lazylerobot.edit.trim import (
+    complete_episodes,
+    remove_unused_frames,
+    trim_dataset,
+    unused_frames,
+)
 from lazylerobot.edit.verify import CheckFailed, verify
 from lazylerobot.edit.worker import Cancelled, SaveError, Task
 from lazylerobot.plugins import PLUGINS, KeptEpisode
@@ -48,6 +53,8 @@ class SaveResult:
     backup: Path | None
     parts: tuple[Part, ...]
     not_carried_over: list[str] = field(default_factory=list)
+    unused_frames: int = 0
+    """Frames that belong to no episode, but could not be taken out of the videos."""
 
     @property
     def episodes(self) -> int:
@@ -143,13 +150,14 @@ def save(
     try:
         outputs = _make(dataset, kept, operation, others, work, destination.name, report)
         left_out: set[str] = set()
+        unused = {output.built: _remove_unused_frames(output.built, report) for output in outputs}
         for output in outputs:
             _carry_over(output, report)
             left_out.update(*(_left_out(path, output.built) for path in _origins(output)))
         report("Checking the result against the original")
         removed = frozenset(operation.names if isinstance(operation, ops.RemoveFeatures) else ())
         for output in outputs:
-            verify(sources, output.kept, output.built, removed)
+            verify(sources, output.kept, output.built, removed, unused[output.built])
         for path, fingerprint in fingerprints.items():
             if Dataset.open(path).fingerprint() != fingerprint:
                 raise SaveError(f"{path.name} changed in the meantime; nothing was replaced")
@@ -176,7 +184,7 @@ def save(
         )
         for output in outputs
     )
-    return SaveResult(destination, backup, parts, sorted(left_out))
+    return SaveResult(destination, backup, parts, sorted(left_out), sum(unused.values()))
 
 
 def _destination(root: Path, target: Path | None, operation: ops.Operation | None) -> Path:
@@ -232,7 +240,9 @@ def _make(
 ) -> list[_Output]:
     """Build the result as ``work / name``."""
     built = work / name
-    works_in_place = operation is None or isinstance(operation, ops.Reencode | ops.RecomputeStats)
+    works_in_place = operation is None or isinstance(
+        operation, ops.Reencode | ops.RecomputeStats | ops.RemoveUnusedFrames
+    )
     changed = len(kept) < len(dataset.episodes) or any(k.trimmed or k.task for k in kept)
     if works_in_place:
         source = built
@@ -244,7 +254,7 @@ def _make(
         source = _complete(dataset, work)  # only read from: no need to copy it
 
     match operation:
-        case None:
+        case None | ops.RemoveUnusedFrames():
             pass
         case ops.Reencode(encoder, workers):
             report(f"Encoding the videos again with {encoder.vcodec}")
@@ -324,6 +334,14 @@ def _edit(dataset: Dataset, kept: list[KeptEpisode], built: Path, report: Report
         report(f"Trimming {len(ranges)} episode(s)")
         if not trim_dataset(built, ranges, backend.feature_stats, backend.aggregate_stats):
             backend.recompute_stats(built, ops.RecomputeStats())
+        _remove_unused_frames(built, report)
+
+
+def _remove_unused_frames(root: Path, report: Report) -> int:
+    if not unused_frames(Dataset.open(root)):
+        return 0
+    report("Taking the unused frames out of the videos")
+    return remove_unused_frames(root, backend.encoder_of)
 
 
 def _tasks(dataset: Dataset) -> dict[int, str]:
@@ -402,6 +420,7 @@ class SaveTask:
                     Path(done["backup"]) if done["backup"] else None,
                     tuple(Part(Path(p), e, f) for p, e, f in done["parts"]),
                     done["not_carried_over"],
+                    done["unused_frames"],
                 )
 
 
@@ -424,4 +443,5 @@ def perform(
         "backup": str(result.backup) if result.backup else None,
         "parts": [(str(p.path), p.episodes, p.frames) for p in result.parts],
         "not_carried_over": result.not_carried_over,
+        "unused_frames": result.unused_frames,
     }

@@ -96,6 +96,13 @@ def reencode(root: Path, encoder: Encoder, workers: int) -> None:
         )
 
 
+def encoder_of(feature: Mapping[str, Any]) -> Any:
+    """The settings with which the videos of a feature were encoded, as LeRobot reads them."""
+    from lerobot.configs.video import encoder_config_from_video_info
+
+    return encoder_config_from_video_info(feature.get("info"))
+
+
 def images_to_video(source: Path, target: Path, encoder: Encoder, workers: int) -> None:
     from lerobot.configs.video import RGBEncoderConfig
     from lerobot.datasets.dataset_tools import convert_image_to_video_dataset

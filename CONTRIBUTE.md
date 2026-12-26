@@ -62,7 +62,7 @@ so for changes to what is drawn, also look at it in Ghostty or Kitty, and with `
 | `dataset/` | reads the v3.0 format, without LeRobot |
 | `edit/` | staged edits and undo, trimming, operations on whole datasets, saving and checking |
 | `backends/` | the only place that calls LeRobot |
-| `media/` | decodes video, talks to the terminal |
+| `media/` | decodes and cuts video, talks to the terminal |
 | `tui/` | the screen, built with Textual |
 | `plugins/` | keep the files of a recorder in step with an edited dataset |
 | `demo.py` | the synthetic dataset for `--demo` and the tests |

@@ -34,8 +34,8 @@ the same on your own machine and over SSH.
 
 - **See what you cut.** All cameras play in step with the joint curves, as sharp pictures in
   Ghostty and Kitty and as coloured blocks elsewhere.
-- **Trim with the mouse.** Drag the ends of the bar, or press `i` and `o`. No video is encoded
-  again, so trimming is quick and loses nothing.
+- **Trim with the mouse.** Drag the ends of the bar, or press `i` and `o`. As a
+  rule, only a few frames next to a cut are encoded again: it is quick, and the rest stays as it was.
 - **Delete, rename, undo.** Mark episodes for deletion, change their task, and take back any step.
 - **Merge, split and more.** All operations of `lerobot-edit-dataset`: merge and split datasets,
   remove features, encode videos again, turn images into video, compute statistics, upload.
@@ -83,9 +83,9 @@ and drag a yellow end of the lower line to trim.
 ## What saving does
 
 Nothing is written to the dataset until you save. The edited dataset is then built next to its
-destination: LeRobot's own functions delete episodes and change tasks, and trimming narrows the
-part of the video file an episode refers to. *Save* moves the original to `_backup/` beside it;
-*save as* leaves it alone. If anything fails, the original stays as it was.
+destination: LeRobot's own functions delete episodes and change tasks, and what you
+trim is taken out of the data and of the video files. *Save* moves the original to `_backup/`
+beside it; *save as* leaves it alone. If anything fails, the original stays as it was.
 
 Deleting episodes renumbers those after them.
 More about [saving](https://tetsugo02.github.io/lazylerobot/en/saving/) and the

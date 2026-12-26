@@ -26,6 +26,7 @@ from lazylerobot.tui.tools import (
     RemoveFeaturesDialog,
     SplitDialog,
     StatsDialog,
+    UnusedFramesDialog,
     UploadDialog,
     available_codecs,
     describe,
@@ -174,6 +175,17 @@ async def test_what_the_other_dialogs_ask_for(
         assert len(asked) == 1
 
 
+@pytest.mark.usefixtures("lerobot_or_not")
+async def test_nothing_to_remove(dataset: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async with running(dataset) as (app, pilot):
+        await choose(app, pilot, "unused", UnusedFramesDialog)
+        assert "there are none" in outcome(app)
+        await pilot.press("escape")
+        monkeypatch.setattr("lazylerobot.tui.tools.unused_frames", lambda _: 34)
+        await choose(app, pilot, "unused", UnusedFramesDialog)
+        assert "Removes 34 frames" in outcome(app)
+
+
 def test_which_tools_fit(dataset: Path) -> None:
     opened = Dataset.open(dataset)
     reasons = {tool.key: tool.why_not for tool in tools_for(opened)}
@@ -253,6 +265,17 @@ async def test_uploading_is_private_and_asks_first(dataset: Path, hub: dict[str,
         await pilot.press("y")
         await until(lambda: isinstance(app.screen, MessageDialog))
         assert hub["sent"] == [(dataset, uploading.Upload("someone/demo", private=True))]
+
+
+async def test_uploading_warns_of_trimmed_frames(
+    dataset: Path, hub: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lazylerobot.tui.app.unused_frames", lambda _: 34)
+    async with running(dataset) as (app, pilot):
+        await choose(app, pilot, "upload", UploadDialog)
+        await pilot.click("#continue")
+        await until(lambda: isinstance(app.screen, ConfirmDialog))
+        await says(app, "34 frames that belong to no episode", "Remove trimmed frames")
 
 
 async def test_uploading_needs_a_login_and_no_marks(dataset: Path, hub: dict[str, Any]) -> None:

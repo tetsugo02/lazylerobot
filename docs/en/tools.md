@@ -11,6 +11,7 @@ does, and mostly with its functions. They need LeRobot: see [Get started](get-st
 | [Encode the videos again](#encode) | `reencode_videos` | a new dataset, or in place |
 | [Turn images into video](#encode) | `convert_image_to_video` | a new dataset |
 | [Compute the statistics again](#statistics) | `recompute_stats` | a new dataset, or in place |
+| [Remove trimmed frames from the videos](#unused) | | a new dataset, or in place |
 | About this dataset | `info` | |
 | [Upload](#upload) | `--push_to_hub` | |
 
@@ -82,6 +83,12 @@ statistics of pictures are kept: LeRobot has an option for them, but it does not
 Choose *for actions relative to the state* only if you train with `use_relative_actions`. The chunk
 size has to be that of the policy.
 
+## Remove trimmed frames from the videos { #unused }
+
+[Saving](saving.md#trimmed-frames) takes trimmed frames out of the video files. lazylerobot 0.2.1 and
+older left them in, where everyone who has the dataset can see them. This tool takes them out of a
+dataset that was trimmed before. It says how many there are.
+
 ## Upload { #upload }
 
 This uploads the dataset to the [Hugging Face Hub](https://huggingface.co/datasets), with the account
@@ -96,6 +103,7 @@ hf auth login
 - If the name exists already, files of the same name are replaced, others stay, and it stays as
   private or public as it is. LeRobot writes a new page for it.
 - The license is LeRobot's default, `apache-2.0`. Change it if that is not yours.
+- If the videos still have [trimmed frames](#unused), you are warned before anything is sent.
 
 You are asked once more before anything is sent. An upload cannot be taken back from those who have
 downloaded it.

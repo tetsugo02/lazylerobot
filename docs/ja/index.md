@@ -13,7 +13,7 @@ uvx lazylerobot --demo
 ## できること
 
 - **見る**：episode のすべての camera を，関節の curve と同期して表示します．
-- **trim**：動画を encode し直さずに，episode の最初と最後を切ります．
+- **trim**：episode の最初と最後を切ります．encode し直すのは，切れ目の数 frame だけです．
 - **削除と task の変更**：どちらも取り消せます．
 - **merge と split**：ほかにも，公式の `lerobot-edit-dataset` の機能をすべて使えます．
 - **確認**：保存した dataset を LeRobot で読み込んで元と比べ，元の dataset を backup として残します．
