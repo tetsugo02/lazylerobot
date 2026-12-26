@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
+from typing import Literal
 
 from lazylerobot.media.kitty import Colours
+
+Asks = Literal["always", "once", "never"]
+"""When the terminal can be asked whether a picture has arrived: after each one, before and
+after the first one only, or not at all."""
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,10 @@ class Pacer:
     """
 
     remote: bool = False
+    asks: Asks = "always"
+    careful: float = 0.7
+    """The part of the measured speed that is used when it is measured only once. Everything
+    else on the screen has to be sent, too."""
     target: float = 0.05
     ahead: float = 0.02
     """Seconds before the connection is free at which the next picture may be sent."""
@@ -68,9 +77,30 @@ class Pacer:
     _free: float = float("-inf")
     """When everything should have left."""
     _answers: bool | None = None
+    _began: float | None = None
+    """When the first picture began to arrive, if only that one is timed."""
 
     def __post_init__(self) -> None:
         self.level = REMOTE_START if self.remote else 0
+        if self.asks == "never":
+            self._expect_no_answers()
+
+    def _expect_no_answers(self) -> None:
+        self._answers = False
+        if self.remote:  # nobody will say when it is too much
+            self.level = len(MOVING) - 1
+
+    @property
+    def _is_measured(self) -> bool:
+        """Whether all that will be known of the connection is known."""
+        return self.asks == "once" and self.rate is not None
+
+    @property
+    def wants_answer(self) -> bool:
+        """Whether the terminal is to be asked after what has just been sent."""
+        if self.asks == "always":
+            return True
+        return self.asks == "once" and self.rate is None and self._answers is not False
 
     @property
     def quality(self) -> Quality:
@@ -83,14 +113,17 @@ class Pacer:
     def ready(self, now: float) -> bool:
         if self._answers is False:
             return now - self._sent >= self.unanswered_interval
+        if self._is_measured:
+            return self._free - now <= self.ahead
         if not self._under_way:
             return True
         expected = self.seconds(sum(size for _, size in self._under_way))
-        limit = self.timeout if self.round_trip is None else self.patience
+        answers = self.round_trip is not None or self._began is not None
+        limit = self.patience if answers else self.timeout
         if now - self._under_way[0][0] >= limit + 2 * expected:
             self._under_way.clear()
             if self.round_trip is None:
-                self._answers = False
+                self._expect_no_answers()
             return True
         if self.rate is None or len(self._under_way) >= self.most:
             return False
@@ -98,6 +131,8 @@ class Pacer:
 
     def wait(self, now: float) -> float | None:
         """Seconds until the connection is free enough, when that can be told."""
+        if self._is_measured:
+            return max(0.0, self._free - self.ahead - now)
         if self._answers and self.rate is not None and len(self._under_way) < self.most:
             return max(0.0, self._free - self.ahead - now)
         return None
@@ -105,12 +140,18 @@ class Pacer:
     def sent(self, now: float, size: int, level: int | None = None) -> None:
         """``level`` is that of a moving picture, whose size tells what others would take."""
         self._sent = now
-        self._under_way.append((now, size))
         self._free = max(now, self._free) + self.seconds(size)
         if level is not None:
             self._sizes[level] = size
+        if self._is_measured:
+            self._choose()
+        else:
+            self._under_way.append((now, size))
 
     def answered(self, now: float) -> None:
+        if self.asks == "once":
+            self._time_the_first(now)
+            return
         if self._answers is False:  # it does answer, only late: start again with measuring
             self._under_way.clear()
         self._answers = True
@@ -126,6 +167,17 @@ class Pacer:
         rest = self.seconds(sum(size for _, size in self._under_way))
         self._free = now - self.round_trip + rest
         self._choose()
+
+    def _time_the_first(self, now: float) -> None:
+        """The answer before the picture says when it began to arrive, and the one after it
+        when it was through. How long the way is makes no difference."""
+        if self._began is None:
+            self._began = now
+        elif self._under_way and self._answers is not False:
+            _, size = self._under_way.popleft()
+            self.rate = self.careful * size / max(0.001, now - self._began)
+            self._free = now
+            self._choose()
 
     def _choose(self) -> None:
         if not self._sizes:

@@ -42,3 +42,6 @@ set -g mouse on
 ```
 
 Reload it with `tmux source-file ~/.tmux.conf`. Without the first line you get coloured blocks.
+
+In tmux, lazylerobot measures the connection only once, with the first picture. If it has become much
+slower or faster since, start lazylerobot again.

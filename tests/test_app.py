@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,6 +13,7 @@ import pytest
 from conftest import make_original
 from textual.events import CursorPosition
 from textual.pilot import Pilot
+from textual.widget import Widget
 from textual.widgets import Input, Static
 
 from lazylerobot.backends import lerobot as backend
@@ -19,6 +21,7 @@ from lazylerobot.dataset.reader import Dataset
 from lazylerobot.edit import save as saving
 from lazylerobot.edit.session import EpisodeEdit
 from lazylerobot.media.decoder import FrameRequest, FrameSet
+from lazylerobot.media.pacing import Pacer
 from lazylerobot.media.terminal import ImageMode, Terminal
 from lazylerobot.tui.app import LazyLeRobot
 from lazylerobot.tui.dialogs import ConfirmDialog, MessageDialog
@@ -95,6 +98,27 @@ async def test_dragging_the_playhead(dataset: Path) -> None:
         await drag(pilot, CurvePanel, (width // 2, 3), (0, 3))
         assert app.frame == 0
         assert not app.session.dirty
+
+
+def cells_of(widget: Widget) -> list[list[tuple[str, object]]]:
+    """Every character on a widget, with its style."""
+    lines = (widget.render_line(y) for y in range(widget.size.height))
+    return [[(c, segment.style) for segment in line for c in segment.text] for line in lines]
+
+
+async def test_only_what_changes_is_drawn_again(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("c", "a", "enter")  # all curves: the most to draw
+        await pilot.pause()
+        for widget in (app.curves, app.bar):
+            for step in (1, 1, 7, -3, 30, 0):
+                before, old = cells_of(widget), app.frame
+                app.action_step(step)
+                touched = widget.touched(old, app.frame)
+                assert sum(r.area for r in touched) <= widget.size.width + 2 * widget.size.height
+                for y, line in enumerate(cells_of(widget)):
+                    for x, cell in enumerate(line):
+                        assert cell == before[y][x] or any(r.contains(x, y) for r in touched)
 
 
 async def test_dragging_both_ends_and_leaving_the_bar(dataset: Path) -> None:
@@ -195,6 +219,43 @@ async def test_the_terminal_says_when_it_has_read_everything(dataset: Path) -> N
         assert app._pacer.round_trip is None
         app.post_message(CursorPosition(0, 0))
         await until(lambda: app._pacer.round_trip is not None)
+
+
+@pytest.mark.parametrize(
+    ("images", "tmux", "has_keyboard", "asked"),
+    [
+        ("kitty", False, True, ["\x1b[6n"] * 3),
+        ("blocks", True, True, ["\x1b[6n"] * 3),  # tmux draws these itself, and answers itself
+        # The answers could go to another pane later on, so only the first picture is timed:
+        # there is one before it, and one after it.
+        ("kitty", True, True, ["\x1bPtmux;\x1b\x1b[6n\x1b\\"] * 2),
+        ("kitty", True, False, []),
+    ],
+)
+async def test_who_is_asked_inside_tmux(
+    dataset: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    images: ImageMode,
+    tmux: bool,
+    has_keyboard: bool,
+    asked: list[str],
+) -> None:
+    app = LazyLeRobot(Dataset.open(dataset), Terminal(images, tmux=tmux, has_keyboard=has_keyboard))
+    written: list[str] = []
+    async with app.run_test(size=(120, 40)):
+        assert app._driver is not None
+        monkeypatch.setattr(app._driver, "write", written.append)
+        app._pacer = Pacer(asks=app.terminal.asks)
+        app._measure()
+        app.on_cursor_position()
+        for _ in range(2):
+            if app._pacer.asks == "once":
+                app._ask_terminal()
+                app.on_cursor_position()
+            app._pacer.sent(time.monotonic(), 1000, 0)
+            app._ask_terminal()
+            app.on_cursor_position()
+    assert [text for text in written if "[6n" in text] == asked
 
 
 async def test_pictures_made_for_another_layout_are_not_shown(dataset: Path) -> None:

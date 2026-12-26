@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import re
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ from lazylerobot.media import kitty
 from lazylerobot.media.decoder import ImageSource, VideoSource
 from lazylerobot.media.kitty import Colours, Transfer
 from lazylerobot.media.pacing import Pacer
-from lazylerobot.media.terminal import interpret
+from lazylerobot.media.terminal import detect, interpret
 from lazylerobot.tui.timeline import Scale
 from lazylerobot.tui.video import arrange, half_blocks
 
@@ -78,6 +79,59 @@ def test_moving_pictures_adapt_to_the_link(
         shown = over_a_link(pacer, megabits * 1e6 / 8, there_and_back)
         assert pacer.level == level
         assert shown / 12 >= pictures * 0.8
+
+
+@pytest.mark.parametrize("there_and_back", [0.005, 0.3])
+@pytest.mark.parametrize("megabits", [100, 20, 5])
+def test_measuring_the_connection_only_once(megabits: float, there_and_back: float) -> None:
+    pacer = Pacer(remote=True, asks="once")
+    rate, now, free, shown, latest = megabits * 1e6 / 8, 0.0, 0.0, 0, 0.0
+    answers: list[float] = []
+    while now < 10:
+        while answers and answers[0] <= now:
+            pacer.answered(answers.pop(0))
+        if pacer.ready(now):
+            begin, asked = max(now, free), pacer.wants_answer
+            pacer.sent(now, SIZES[pacer.level], pacer.level)
+            free = begin + SIZES[pacer.level] / rate
+            latest, shown = max(latest, free - now), shown + 1
+            if asked:
+                assert shown == 1
+                answers += [begin + there_and_back, free + there_and_back]
+        now += 0.002
+    assert latest < 0.25  # nothing piles up, although nobody says so
+    assert shown / 10 >= {100: 20, 20: 12, 5: 6}[megabits]
+
+
+def test_a_terminal_that_cannot_be_asked_gets_little() -> None:
+    pacer = Pacer(remote=True, asks="never")
+    assert not pacer.wants_answer and pacer.quality.scale == 0.5
+    pacer.sent(0.0, 60_000, pacer.level)
+    assert not pacer.ready(0.05) and pacer.ready(0.11)
+    silent = Pacer(remote=True, asks="once")
+    silent.sent(0.0, 100_000, silent.level)
+    assert silent.wants_answer and not silent.ready(0.9)
+    assert silent.ready(1.1)  # given up, and not asked again
+    assert not silent.wants_answer and silent.quality.scale == 0.5
+    silent.answered(1.2)
+    silent.answered(1.3)  # too late to be of use: which picture was it for?
+    assert silent.rate is None and not silent.wants_answer
+
+
+def test_what_tmux_says(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = {"client_termtype": "ghostty 1.3", "allow-passthrough": "on", "pane_active": "11"}
+
+    def tmux(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        found = next(text for name, text in answers.items() if name in " ".join(command))
+        return subprocess.CompletedProcess(command, 0, found, "")
+
+    monkeypatch.setenv("TMUX", "x")
+    monkeypatch.setattr(subprocess, "run", tmux)
+    assert detect("auto").asks == "once"
+    answers["pane_active"] = "01"  # started in the background
+    assert detect("auto").asks == "never"
+    answers["allow-passthrough"] = "off"
+    assert (detect("auto").images, detect("auto").asks) == ("blocks", "always")
 
 
 def test_pictures_do_not_pile_up_on_the_way() -> None:

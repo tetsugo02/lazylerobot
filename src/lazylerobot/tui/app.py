@@ -30,6 +30,7 @@ from lazylerobot.edit.session import SIDES, EditSession, EpisodeEdit, Flags, Sid
 from lazylerobot.edit.trim import unused_frames
 from lazylerobot.edit.upload import Upload, UploadTask
 from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
+from lazylerobot.media.kitty import through_tmux
 from lazylerobot.media.pacing import SHARP, Pacer
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.tui.dialogs import (
@@ -162,7 +163,7 @@ class LazyLeRobot(App[None]):
         self._resume = False
         self._before_drag: EpisodeEdit | None = None
         self._decoder: Decoder | None = None
-        self._pacer = Pacer(remote=terminal.remote)
+        self._pacer = Pacer(terminal.remote, terminal.asks)
         self._waiting: list[Painting] = []
         self._send_timer: Timer | None = None
         self._sharp_size = 0
@@ -355,29 +356,39 @@ class LazyLeRobot(App[None]):
                     self._send_timer.stop()
                 self._send_timer = self.set_timer(wait + 0.001, self._show_waiting)
             return
-        if self._pacer.round_trip is None and now - self._started < self._pacer.timeout:
+        if (
+            self._pacer.asks == "always"
+            and self._pacer.round_trip is None
+            and now - self._started < self._pacer.timeout
+        ):
             return  # still being measured
         painting = self._waiting.pop(0)
         self._pacer.sent(now, painting.size, painting.frames.request.level)
         codes = self.video.show(painting)
+        if self._pacer.asks == "once":
+            self._ask_terminal()  # the time between the two answers is that of the picture
         if codes:
             self._driver.write(codes)
         self.shown_frames += 1
         self.call_after_refresh(self._ask_terminal)
 
     def _ask_terminal(self) -> None:
-        if self._driver is not None:
-            self._driver.write(ASK_TERMINAL)
+        if self._driver is None or not self._pacer.wants_answer:
+            return
+        through = self.terminal.asks == "once"  # the way that the pictures take
+        self._driver.write(through_tmux(ASK_TERMINAL) if through else ASK_TERMINAL)
 
     def _measure(self) -> None:
+        if self._pacer.asks != "always":
+            return
         self._pinged = time.monotonic()
         self._ask_terminal()
 
     def on_cursor_position(self) -> None:
         now = time.monotonic()
-        if self._pinged is None:
+        if self._pinged is None and self._pacer.asks == "always":
             return
-        if self._pacer.round_trip is None and not self.shown_frames:
+        if self._pinged is not None and self._pacer.round_trip is None and not self.shown_frames:
             self._pacer.round_trip = now - self._pinged
         else:
             self._pacer.answered(now)

@@ -102,6 +102,9 @@ def half_blocks(picture: RGB, colours: Colours = Colours.EXACT) -> list[list[Seg
 STYLE_BYTES = 42
 """What it takes to change both colours of a character."""
 
+PLACEHOLDER_BYTES = 8
+"""One of the characters that say where a picture is: itself, and marks for row and column."""
+
 
 @dataclass(frozen=True)
 class Painting:
@@ -120,6 +123,8 @@ class Painting:
         """About how many bytes there are to send."""
         lines = [line for picture in self.blocks.values() for line in picture]
         text = sum(STYLE_BYTES + 3 * len(segment.text) for line in lines for segment in line)
+        cells = (self.frames.request.cells[key] for key in self.encoded)
+        text += sum(PLACEHOLDER_BYTES * columns * rows for columns, rows in cells)
         # Through a terminal, three bytes become four characters.
         return text + sum(len(picture.data) * 4 // 3 for picture in self.encoded.values())
 
