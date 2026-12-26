@@ -30,7 +30,7 @@ lazylerobot robot-pc:path/to/dataset
 lazylerobot robot-pc:                   # その PC の中で探し始める
 ```
 
-送るのは，見ている episode の動画だけです．dataset にある動画をそのまま送り，手元の PC で表示します．そのため，回線が遅くても，動いている映像は元の画質のままです．一度見た episode に戻っても，送り直しません．届いた動画は，終了するまで memory に置くだけで，手元の disk には残しません．
+送るのは，見ている episode の動画だけです．dataset にある動画をそのまま送り，手元の PC で表示します．そのため，回線が遅くても，動いている映像は元の画質のままです．一度見た episode に戻っても，送り直しません．届いた動画は memory に置くだけなので，終了すると消えます．
 
 保存など，dataset に対する操作は，dataset がある PC で行います．そのためには，その PC にも，LeRobot を含めて lazylerobot を [install](get-started.md#install-it) しておきます．version は手元と合うものにしてください．見るだけなら，その PC には何も要りません．保存の途中で接続が切れても，dataset は元のままです．最後の瞬間に切れたときだけは，どちらになったかを確かめるように伝えます．編集の印は，手元の PC に記録します．
 

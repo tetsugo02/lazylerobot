@@ -38,7 +38,7 @@ lazylerobot robot-pc:                   # begin to look around there
 
 Only the videos of the episode you look at are sent, as they are in the dataset, and shown by your
 own computer. So moving pictures have their full quality on slow connections, too, and going back
-costs nothing. What has arrived is kept in memory until you quit, never on your disk.
+costs nothing. The videos are only kept in memory, and are gone when you quit.
 
 Saving, and everything else that is done with a dataset, happens on the computer that has it. For
 that, lazylerobot has to be [installed there](get-started.md#install-it) as well, with LeRobot, and

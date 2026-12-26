@@ -37,6 +37,8 @@ JOBS = {
 PROTOCOL = 1
 """Goes up when versions before no longer understand what is said."""
 
+LONGEST_LOG = 1_000_000
+
 INSTALL = "uv tool install 'lazylerobot[lerobot]'"
 UPGRADE = "uv tool upgrade lazylerobot"
 
@@ -283,7 +285,9 @@ def serve() -> int:
     os.environ.update(QUIET)
     log = state_dir() / "save.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("w") as errors:
+    # It is started for each question, too: what the last save has left in there has to stay.
+    long = log.exists() and log.stat().st_size > LONGEST_LOG
+    with log.open("w" if long else "a") as errors:
         os.dup2(errors.fileno(), 2)
     return _main(log)
 

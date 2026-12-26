@@ -20,6 +20,7 @@ from lazylerobot.edit.worker import SaveError, Task
 from lazylerobot.remote.files import RemotePath
 
 LOG = state_dir() / "save.log"
+QUESTIONS_LOG = state_dir() / "questions.log"
 
 CODECS = {
     "libsvtav1": "AV1 (libsvtav1), LeRobot's default",
@@ -130,7 +131,9 @@ class OtherSurroundings(Surroundings):
         vars(self).update(known)
 
     def _ask(self, question: str, **more: object) -> Any:
-        for message in Task("ask", self.root, {"question": question, **more}, LOG).messages():
+        for message in Task(
+            "ask", self.root, {"question": question, **more}, QUESTIONS_LOG
+        ).messages():
             if "done" in message:
                 return message["done"]
         raise SaveError(f"{self.host} did not answer")

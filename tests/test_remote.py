@@ -194,7 +194,11 @@ def test_only_so_much_is_kept(far: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         for name in "abcdabdc":
             assert (root / name).read_bytes() == contents[name]
             assert len(files._blocks) <= 4 and len(files._handles) <= 2
-        files.warm([str(root / name) for name in "abcd"])
+        with pytest.raises(FileNotFoundError):
+            files.block(str(root / "gone"), 0)
+        files.warm([str(root / name) for name in "abcd"])  # which is not about that one
+        files.prepare(str(root / "gone"))
+        files.forget(str(root / "gone"))
         assert (root / "b").read_bytes() == contents["b"]
     finally:
         connection.close()
@@ -326,7 +330,8 @@ def test_only_the_chosen_episode_is_sent(
         assert part.first > 0 and part.last < whole  # there is an episode on either side
         extra = blocks - set(range(part.first, part.last + 1))
         # The index, at the beginning or at the end, and the frame after the last one.
-        assert all(i < 3 or i > whole - 3 or i <= part.last + 3 for i in extra), extra
+        beside = range(part.first - 2, part.last + 4)
+        assert all(i < 3 or i > whole - 3 or i in beside for i in extra), extra
     arrived = place.files.sftp.received
     show(dataset, [1], stay=0.2)
     assert place.files.sftp.received == arrived  # and it is not sent again

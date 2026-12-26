@@ -6,6 +6,7 @@ a ``RemotePath`` as with any other path.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import os
 import threading
@@ -80,10 +81,13 @@ class Files:
                 self._handles[path] = self.sftp.open(path)
                 if len(self._handles) > MOST_OPEN:
                     # What has been asked with it is answered first: they keep their order.
-                    _, oldest = self._handles.popitem(last=False)
-                    self.sftp.release(oldest.result())
+                    self._release(self._handles.popitem(last=False)[1])
             self._handles.move_to_end(path)
             return self._handles[path]
+
+    def _release(self, pending: Pending[bytes]) -> None:
+        with contextlib.suppress(OSError):  # it could not be opened: who wanted to read it knows
+            self.sftp.release(pending.result())
 
     def ask(self, path: str, first: int, last: int) -> None:
         """Ask for some blocks, unless they are here or on their way."""
@@ -133,7 +137,7 @@ class Files:
             for key in [key for key in self._blocks if inside(key[0])]:
                 del self._blocks[key]
             for path in [path for path in self._handles if inside(path)]:
-                self.sftp.release(self._handles.pop(path).result())
+                self._release(self._handles.pop(path))
             self._ahead = [key for key in self._ahead if not inside(key[0])]
 
     # --- many at a time
