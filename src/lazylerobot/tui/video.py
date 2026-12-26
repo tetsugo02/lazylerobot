@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import numpy as np
@@ -17,6 +17,7 @@ from textual.widget import Widget
 
 from lazylerobot.media import kitty
 from lazylerobot.media.decoder import RGB, FrameSet, Size
+from lazylerobot.media.kitty import Colours
 from lazylerobot.media.terminal import Terminal
 
 LABEL = Style.parse("bold #90a4ae")
@@ -74,17 +75,32 @@ def _half_block(top: tuple[int, int, int], bottom: tuple[int, int, int]) -> Styl
     return Style(color=Color.from_rgb(*top), bgcolor=Color.from_rgb(*bottom))
 
 
-def half_blocks(picture: RGB) -> list[list[Segment]]:
+STEPS = {Colours.EXACT: 0xF8, Colours.FINE: 0xF8, Colours.PALETTE: 0xF0}
+"""Which bits of a colour are kept for blocks. Fewer colours let more neighbours share a
+style, which is less to send."""
+
+
+def half_blocks(picture: RGB, colours: Colours = Colours.EXACT) -> list[list[Segment]]:
     """A picture as text, two pixels to a character."""
-    # Fewer colours let neighbours share a style, which is much less to send.
-    coarse = (picture & 0xF8).tolist()
-    return [
-        [
-            Segment("▀", _half_block(tuple(top), tuple(bottom)))
-            for top, bottom in zip(coarse[y], coarse[y + 1], strict=True)
-        ]
-        for y in range(0, len(coarse) - 1, 2)
-    ]
+    coarse = picture & STEPS[colours]
+    lines = []
+    for y in range(0, len(coarse) - 1, 2):
+        pairs = np.concatenate([coarse[y], coarse[y + 1]], axis=1)
+        changes = np.flatnonzero((pairs[1:] != pairs[:-1]).any(axis=1)) + 1
+        begins = [0, *changes.tolist()]
+        styles = pairs[begins].tolist()
+        ends = [*begins[1:], len(pairs)]
+        lines.append(
+            [
+                Segment("▀" * (end - begin), _half_block(tuple(pair[:3]), tuple(pair[3:])))
+                for begin, end, pair in zip(begins, ends, styles, strict=True)
+            ]
+        )
+    return lines
+
+
+STYLE_BYTES = 42
+"""What it takes to change both colours of a character."""
 
 
 @dataclass(frozen=True)
@@ -94,6 +110,24 @@ class Painting:
     frames: FrameSet
     encoded: Mapping[str, kitty.Encoded]
     blocks: Mapping[str, list[list[Segment]]]
+
+    @property
+    def is_sharp(self) -> bool:
+        return self.frames.request.level is None
+
+    @property
+    def size(self) -> int:
+        """About how many bytes there are to send."""
+        lines = [line for picture in self.blocks.values() for line in picture]
+        text = sum(STYLE_BYTES + 3 * len(segment.text) for line in lines for segment in line)
+        # Through a terminal, three bytes become four characters.
+        return text + sum(len(picture.data) * 4 // 3 for picture in self.encoded.values())
+
+    def parts(self) -> list[Painting]:
+        """One for each camera, so that something newer can be sent between them."""
+        if len(self.encoded) < 2:
+            return [self]
+        return [replace(self, encoded={key: picture}) for key, picture in self.encoded.items()]
 
 
 class VideoPanel(Widget):
@@ -168,7 +202,8 @@ class VideoPanel(Widget):
     def paint(self, frames: FrameSet) -> Painting:
         """Prepare pictures for showing. Slow, and safe to call from another thread."""
         if self.terminal.images == "blocks":
-            blocks = {key: half_blocks(picture) for key, picture in frames.pictures.items()}
+            colours = frames.request.colours
+            blocks = {key: half_blocks(p, colours) for key, p in frames.pictures.items()}
             return Painting(frames, {}, blocks)
         transfer, colours = self.terminal.transfer, frames.request.colours
         encoded = {k: kitty.encode(p, transfer, colours) for k, p in frames.pictures.items()}

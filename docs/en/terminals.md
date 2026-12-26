@@ -24,9 +24,10 @@ lazylerobot path/to/dataset
 ```
 
 Pictures are sent through the connection, so how fast they move depends on it. Frames it has no time
-for are skipped, and the position always follows real time. When sharp pictures take long to arrive,
-they first get fewer colours, then a lower resolution, but never less than half. When you stop, the
-picture is sent again in full quality.
+for are skipped, and the position always follows real time. lazylerobot measures the connection, and
+gives moving pictures as many colours and as high a resolution as it can carry smoothly, but never
+less than half the resolution. This is also how another episode appears first. When you stop, the
+picture is sent again in full quality, one camera after the other.
 
 A smaller window helps on a slow connection.
 

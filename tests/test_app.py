@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from conftest import make_original
+from textual.events import CursorPosition
 from textual.pilot import Pilot
 from textual.widgets import Input, Static
 
@@ -163,6 +164,37 @@ async def test_pictures_fill_the_panel_from_the_start(dataset: Path) -> None:
         await pilot.pause()
         boxes = app.video.boxes.values()
         assert max(box.y + box.rows for box in boxes) == app.video.size.height
+
+
+async def test_pictures_are_shown_while_a_key_is_held(dataset: Path) -> None:
+    """Each new episode comes before the pictures of the last one are ready."""
+    async with running(dataset, "kitty") as (app, pilot):
+        app._ask_terminal = app.on_cursor_position  # type: ignore[method-assign]
+        app.on_cursor_position()  # a terminal that answers
+        await until(lambda: app.shown_frames > 0)
+        shown = app.shown_frames
+        for n in range(40):
+            app.show_episode(n % 4)
+            await pilot.pause(0.02)
+        assert app.shown_frames - shown >= 5
+        app.show_episode(2)
+        await until(lambda: app._sharp and not app._waiting)
+
+
+async def test_moving_stops_the_sharp_pictures(dataset: Path) -> None:
+    async with running(dataset, "kitty") as (app, pilot):
+        app._pacer.ready = lambda _: False  # type: ignore[method-assign]
+        await until(lambda: len(app._waiting) == 2)  # one for each camera
+        assert all(part.is_sharp and len(part.encoded) == 1 for part in app._waiting)
+        await pilot.press("right")
+        assert not any(part.is_sharp for part in app._waiting)
+
+
+async def test_the_terminal_says_when_it_has_read_everything(dataset: Path) -> None:
+    async with running(dataset) as (app, _):
+        assert app._pacer.round_trip is None
+        app.post_message(CursorPosition(0, 0))
+        await until(lambda: app._pacer.round_trip is not None)
 
 
 async def test_pictures_made_for_another_layout_are_not_shown(dataset: Path) -> None:

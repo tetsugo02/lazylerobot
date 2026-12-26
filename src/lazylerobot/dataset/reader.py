@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 FloatArray = npt.NDArray[np.float64]
@@ -74,6 +75,22 @@ class Channel:
     label: str
 
 
+@dataclass(frozen=True)
+class EncodedImages:
+    """The pictures of one camera in an episode, as they are stored. There can be hundreds of
+    megabytes of them, so each is taken out of the table when it is asked for."""
+
+    root: Path
+    cells: pa.ChunkedArray
+    order: npt.NDArray[np.int64]
+    """Where in the table each frame is."""
+
+    def read(self, frame: int) -> bytes:
+        cell: dict[str, Any] = self.cells[int(self.order[frame])].as_py()
+        data: bytes | None = cell.get("bytes")
+        return data if data else (self.root / str(cell["path"])).read_bytes()
+
+
 def _flatten_names(names: object, size: int) -> tuple[str, ...]:
     if isinstance(names, dict):
         names = [n for group in names.values() if isinstance(group, list) for n in group]
@@ -112,15 +129,15 @@ class Dataset:
             )
         features = {k: cls._feature(k, v) for k, v in info["features"].items()}
         stats_path = path / STATS
-        episode_files = sorted((path / EPISODES_DIR).glob("*/*.parquet"))
+        episodes, is_complete = cls._read_episodes(path, info, features)
         return cls(
             root=path,
             info=info,
             features=features,
-            episodes=cls._read_episodes(path, info, features),
+            episodes=episodes,
             tasks=cls._read_tasks(path),
             stats=json.loads(stats_path.read_text()) if stats_path.is_file() else {},
-            is_complete=all(EPISODE_COLUMNS <= set(pq.read_schema(p).names) for p in episode_files),
+            is_complete=is_complete,
         )
 
     @staticmethod
@@ -143,13 +160,16 @@ class Dataset:
     @staticmethod
     def _read_episodes(
         root: Path, info: Mapping[str, Any], features: Mapping[str, Feature]
-    ) -> list[Episode]:
+    ) -> tuple[list[Episode], bool]:
+        """The episodes, and whether all files describe them completely."""
         cameras = [k for k, f in features.items() if f.dtype == "video"]
         rows: list[dict[str, Any]] = []
+        is_complete = True
         for path in sorted((root / EPISODES_DIR).glob("*/*.parquet")):
-            names = pq.read_schema(path).names
-            wanted = [n for n in names if not n.startswith("stats/")]
-            rows.extend(pq.read_table(path, columns=wanted).to_pylist())
+            with pq.ParquetFile(path) as file:  # opened once: the statistics make it slow
+                wanted = [n for n in file.schema_arrow.names if not n.startswith("stats/")]
+                rows.extend(file.read(columns=wanted).to_pylist())
+            is_complete = is_complete and EPISODE_COLUMNS <= set(wanted)
         rows.sort(key=lambda row: row["episode_index"])
         if [row["episode_index"] for row in rows] != list(range(len(rows))):
             raise DatasetError(f"{root}: episode indices are not 0..{len(rows) - 1}")
@@ -169,7 +189,7 @@ class Dataset:
             start = float(row[f"videos/{key}/from_timestamp"])
             return VideoSlice(root / relative, start, float(row[f"videos/{key}/to_timestamp"]))
 
-        return [
+        episodes = [
             Episode(
                 index=int(row["episode_index"]),
                 length=int(row["length"]),
@@ -182,6 +202,7 @@ class Dataset:
             )
             for row in rows
         ]
+        return episodes, is_complete
 
     @staticmethod
     def _tasks_in_data(root: Path) -> dict[int, str]:
@@ -258,18 +279,15 @@ class Dataset:
             for key in keys
         }
 
-    def read_encoded_images(self, episode: Episode, key: str) -> list[bytes]:
+    def read_encoded_images(self, episode: Episode, key: str) -> EncodedImages:
         """The encoded pictures of a camera stored as images rather than video."""
         table = pq.read_table(
             episode.data_path,
             columns=[key, "frame_index"],
             filters=[("episode_index", "=", episode.index)],
-        ).sort_by("frame_index")
-        pictures: list[bytes] = []
-        for cell in table.column(key).to_pylist():
-            data = cell.get("bytes")
-            pictures.append(data if data else (self.root / str(cell["path"])).read_bytes())
-        return pictures
+        )
+        order = np.argsort(table.column("frame_index").to_numpy(), kind="stable")
+        return EncodedImages(self.root, table.column(key), order)
 
     def value_range(self, channel: Channel) -> tuple[float, float] | None:
         """The channel's range over the whole dataset, so that curves share one scale."""

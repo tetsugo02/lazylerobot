@@ -37,7 +37,9 @@ class VideoSource:
         self._video, self._fps = video, fps
         self._container = av.open(str(video.path))
         self._stream = self._container.streams.video[0]
-        self._stream.codec_context.thread_type = "AUTO"
+        # Decoding several frames at once would hold back the first one until all are begun,
+        # and here it is mostly the first one that is waited for.
+        self._stream.codec_context.thread_type = "SLICE"
         self._frames: Iterator[av.VideoFrame] = iter(())
         self._last: av.VideoFrame | None = None
 
@@ -81,11 +83,11 @@ class ImageSource:
         self._pictures = dataset.read_encoded_images(episode, key)
 
     def read(self, frame: int, size: Size) -> RGB:
-        with Image.open(io.BytesIO(self._pictures[frame])) as picture:
+        with Image.open(io.BytesIO(self._pictures.read(frame))) as picture:
             return np.asarray(picture.convert("RGB").resize(size), dtype=np.uint8)
 
     def close(self) -> None:
-        self._pictures.clear()
+        pass
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,8 @@ class FrameRequest:
     cells: Mapping[str, Size]
     """The columns and rows each picture will cover."""
     colours: Colours = Colours.EXACT
+    level: int | None = None
+    """Which of the qualities for moving pictures this is; None for full quality."""
 
 
 @dataclass(frozen=True)

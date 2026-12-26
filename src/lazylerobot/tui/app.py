@@ -17,6 +17,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
+from textual.timer import Timer
 from textual.widgets import Footer, OptionList, Static
 from textual.widgets.option_list import Option
 
@@ -67,12 +68,14 @@ Drag with the mouse
 Nothing is written to the dataset until you save. When you quit,
 unsaved marks are remembered."""
 
-ASK_TERMINAL = "\x1b[?2026$p"
-"""A harmless question every terminal of interest answers, once it has shown what was
-sent before it. Textual reports the answer as TerminalSupportsSynchronizedOutput."""
+ASK_TERMINAL = "\x1b[6n"
+"""Where is the cursor? Every terminal answers that, once it has read what was sent before.
+Textual reports the answer as CursorPosition."""
 
 SETTLE = 0.15
-"""Seconds without movement after which the picture is sent at full resolution."""
+"""Seconds without movement after which the picture is sent at full resolution. It is more
+when that takes long, since whatever comes next has to wait for it."""
+LONGEST_SETTLE = 0.5
 
 
 LOG = state_dir() / "save.log"
@@ -148,8 +151,11 @@ class LazyLeRobot(App[None]):
         self._resume = False
         self._before_drag: EpisodeEdit | None = None
         self._decoder: Decoder | None = None
-        self._pacer = Pacer()
-        self._waiting: Painting | None = None
+        self._pacer = Pacer(remote=terminal.remote)
+        self._waiting: list[Painting] = []
+        self._send_timer: Timer | None = None
+        self._sharp_size = 0
+        """How much there was to send for the last picture at full resolution."""
         self._started = 0.0
         self._task_running: saving.SaveTask | UploadTask | None = None
         self._pinged: float | None = None
@@ -177,6 +183,7 @@ class LazyLeRobot(App[None]):
         self._started = time.monotonic()
         self._load_dataset()
         self.call_after_refresh(self._resized)
+        self.call_after_refresh(self._measure)
         self.set_interval(1 / min(30.0, self.dataset.fps), self._tick)
 
     def on_unmount(self) -> None:
@@ -231,10 +238,10 @@ class LazyLeRobot(App[None]):
         self.episode, self.frame = index, 0
         self.frame = self.session.kept(index)[0]
         self.episodes.highlighted = index
-        self.video.clear()
+        # The last picture stays until the new one is there.
         self._load_curves()
         self._refresh_position()
-        self._request(sharp=True)
+        self._request(sharp=False)
 
     def _load_curves(self) -> None:
         episode = self.dataset.episodes[self.episode]
@@ -279,7 +286,7 @@ class LazyLeRobot(App[None]):
                 f"keeps {start}-{end - 1} ({end - start} frames, {seconds:.2f}s)   ", "yellow"
             )
         status.append(self.edit.task or self.dataset.episodes[self.episode].task, "italic")
-        self.status.update(status)
+        self.status.update(status, layout=False)  # it is always one line
 
     def _refresh_edits(self) -> None:
         self.episodes.replace_option_prompt_at_index(self.episode, self._episode_line(self.episode))
@@ -291,6 +298,7 @@ class LazyLeRobot(App[None]):
         if self._decoder is None or not self.video.boxes:
             return
         self._sharp, self._moved = sharp, time.monotonic()
+        self._waiting = [p for p in self._waiting if not p.is_sharp]
         quality = SHARP if sharp else self._pacer.quality
         self._decoder.request(
             FrameRequest(
@@ -299,6 +307,7 @@ class LazyLeRobot(App[None]):
                 self.video.sizes(quality.scale),
                 self.video.cells(),
                 quality.colours,
+                None if sharp else self._pacer.level,
             )
         )
 
@@ -308,19 +317,29 @@ class LazyLeRobot(App[None]):
 
     def on_lazy_le_robot_decoded(self, message: Decoded) -> None:
         if message.dataset is self.dataset:  # not one that was replaced by saving
-            self._waiting = message.painting
+            painting = message.painting
+            if painting.is_sharp and not self._sharp:
+                return  # something has moved since
+            if painting.is_sharp:
+                self._sharp_size = painting.size
+            self._waiting = painting.parts() if painting.is_sharp else [painting]
             self._show_waiting()
 
     def _show_waiting(self) -> None:
         now = time.monotonic()
-        if self._waiting is None or self._driver is None or not self._pacer.ready(now):
+        if not self._waiting or self._driver is None:
+            return
+        if not self._pacer.ready(now):
+            wait = self._pacer.wait(now)
+            if wait is not None and wait < 1 / 30:  # sooner than the next tick
+                if self._send_timer is not None:
+                    self._send_timer.stop()
+                self._send_timer = self.set_timer(wait + 0.001, self._show_waiting)
             return
         if self._pacer.round_trip is None and now - self._started < self._pacer.timeout:
             return  # still being measured
-        painting, self._waiting = self._waiting, None
-        if painting.frames.request.episode != self.episode:
-            return
-        self._pacer.sent(now)
+        painting = self._waiting.pop(0)
+        self._pacer.sent(now, painting.size, painting.frames.request.level)
         codes = self.video.show(painting)
         if codes:
             self._driver.write(codes)
@@ -331,13 +350,15 @@ class LazyLeRobot(App[None]):
         if self._driver is not None:
             self._driver.write(ASK_TERMINAL)
 
-    def on_terminal_supports_synchronized_output(self) -> None:
+    def _measure(self) -> None:
+        self._pinged = time.monotonic()
+        self._ask_terminal()
+
+    def on_cursor_position(self) -> None:
         now = time.monotonic()
-        if self._pinged is None:  # the answer to Textual's own question at the start
-            self._pinged = now
-            self._ask_terminal()
+        if self._pinged is None:
             return
-        if self._pacer.round_trip is None:
+        if self._pacer.round_trip is None and not self.shown_frames:
             self._pacer.round_trip = now - self._pinged
         else:
             self._pacer.answered(now)
@@ -367,12 +388,16 @@ class LazyLeRobot(App[None]):
             if frame != self.frame:
                 self.frame = frame
                 self._refresh_position()
-                if self._waiting is None:  # otherwise the terminal is behind already
+                if not self._waiting:  # otherwise the terminal is behind already
                     self._request(sharp=False)
             if frame == last:
                 self._pause()
-        elif not self._sharp and now - self._moved > SETTLE:
+        elif not self._sharp and now - self._moved > self._settle:
             self._request(sharp=True)
+
+    @property
+    def _settle(self) -> float:
+        return min(LONGEST_SETTLE, max(SETTLE, self._pacer.seconds(self._sharp_size) / 2))
 
     def _play_end(self, first: int) -> int:
         start, end = self.session.kept(self.episode)
