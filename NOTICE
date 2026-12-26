@@ -1,6 +1,10 @@
 lazylerobot
 Copyright 2026 tetsugo
 
+docs/shared/images/demo.gif shows the program with the dataset
+lerobot/svla_so100_stacking by the LeRobot team, Apache License 2.0
+(https://huggingface.co/datasets/lerobot/svla_so100_stacking).
+
 The table of row and column marks in src/lazylerobot/media/kitty.py and the way
 pictures are shown with Unicode placeholders follow pixcell
 (https://github.com/visionik/pixcell), MIT License.

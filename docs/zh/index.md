@@ -4,7 +4,9 @@
 
 一边播放所有相机的画面，一边对照关节曲线；拖动 episode 的两端进行裁剪，删掉失败的录制，然后保存。不需要浏览器，不需要服务器，也不用转发端口：在本机和通过 SSH 使用，体验完全一样。
 
-![在 episode 中移动，拖动两端进行裁剪，并把另一个 episode 标记为删除](images/demo.gif)
+![拖动进度条的一端，剪掉 episode 开头入镜的手；把下一个 episode 标记为删除，然后保存数据集](images/demo.gif)
+
+LeRobot 团队公开的数据集：[lerobot/svla_so100_stacking](https://huggingface.co/datasets/lerobot/svla_so100_stacking)（Apache-2.0）
 
 ```bash
 uvx lazylerobot --demo

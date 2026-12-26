@@ -7,7 +7,9 @@ Watch every camera next to the joint curves, drag the ends of an episode to trim
 takes that went wrong, and save. There is no browser, no server and no port to forward: it works
 the same on your own machine and over SSH.
 
-![Scrubbing through an episode, dragging both ends to trim it, and marking another for deletion](images/demo.gif)
+![A hand is in the picture when an episode begins: dragging the end of the bar cuts it off. The next episode is marked for deletion, and the dataset is saved](images/demo.gif)
+
+*A public dataset of the LeRobot team, [lerobot/svla_so100_stacking](https://huggingface.co/datasets/lerobot/svla_so100_stacking) (Apache-2.0)*
 
 ```bash
 uvx lazylerobot --demo
