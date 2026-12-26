@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -41,27 +40,6 @@ SERVERS = (
 """Where OpenSSH puts the program that serves files."""
 
 
-def stand_in(path: Path, command: str) -> None:
-    """A program that is found before the real one."""
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
-    path.chmod(0o755)
-
-
-@pytest.fixture
-def far(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The home on a computer that is reached with a stand-in for ssh."""
-    home = tmp_path / "far"
-    home.mkdir()
-    stand_in(tmp_path / "bin" / "ssh", f'"{sys.executable}" "{Path(__file__).parent}/far_ssh.py"')
-    program = "import sys; from lazylerobot.cli import main; sys.exit(main())"
-    stand_in(tmp_path / "bin" / "lazylerobot", f"\"{sys.executable}\" -c '{program}'")
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"), prepend=os.pathsep)
-    monkeypatch.setenv("FAR_HOME", str(home))
-    monkeypatch.setenv("FAR_LOG", str(tmp_path / "log"))
-    return home
-
-
 @pytest.fixture(params=["small", "openssh"])
 def server(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     if request.param == "openssh":
@@ -69,13 +47,6 @@ def server(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> N
         if found is None:
             pytest.skip("OpenSSH's sftp-server is not installed")
         monkeypatch.setenv("FAR_SERVER", found)
-
-
-@pytest.fixture
-def place(far: Path) -> Iterator[OtherComputer]:
-    connection = Connection("robot-pc")
-    yield OtherComputer(connection)
-    connection.close()
 
 
 def what_was_read(far: Path) -> dict[str, set[int]]:

@@ -14,8 +14,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from conftest import make_original
-from test_remote import far, place, stand_in  # noqa: F401
+from conftest import make_original, stand_in
 from textual.pilot import Pilot
 from textual.widgets import SelectionList, Static
 
@@ -46,7 +45,7 @@ def original(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture
-def there(far: Path, original: Path, place: OtherComputer) -> RemotePath:  # noqa: F811
+def there(far: Path, original: Path, place: OtherComputer) -> RemotePath:
     shutil.copytree(original, far / "data" / "demo")
     root = open_dataset(RemotePath(place.home() / "data" / "demo", files=place.files)).root
     assert isinstance(root, RemotePath)
@@ -78,7 +77,7 @@ def leftovers(folder: Path) -> list[Path]:
 # --- asking
 
 
-def test_what_the_other_computer_says_about_itself(there: RemotePath, far: Path) -> None:  # noqa: F811
+def test_what_the_other_computer_says_about_itself(there: RemotePath, far: Path) -> None:
     demo.create(far / "data" / "another", (4, 5))
     (far / ".profile").write_text("echo Welcome; echo '{}'; echo 3\n")  # shells like to talk
     said, here = look_around(there), Surroundings(far.resolve() / "data" / "demo")
@@ -101,14 +100,14 @@ def test_what_the_other_computer_says_about_itself(there: RemotePath, far: Path)
         ("printf '{\"hello\": 99}\\n'", "On this computer, run\n\nuv tool upgrade"),
     ],
 )
-def test_other_versions(there: RemotePath, far: Path, command: str, message: str) -> None:  # noqa: F811
+def test_other_versions(there: RemotePath, far: Path, command: str, message: str) -> None:
     stand_in(far.parent / "bin" / "lazylerobot", command)
     with pytest.raises(saving.SaveError) as error:
         look_around(there)
     assert message in str(error.value)
 
 
-def test_without_lazylerobot_there(far: Path, original: Path) -> None:  # noqa: F811
+def test_without_lazylerobot_there(far: Path, original: Path) -> None:
     shutil.copytree(original, far / "demo")
     connection = Connection("bare")
     try:
@@ -124,7 +123,7 @@ def test_without_lazylerobot_there(far: Path, original: Path) -> None:  # noqa: 
 
 
 @needs_lerobot
-def test_it_saves_the_same_as_here(there: RemotePath, far: Path, tmp_path: Path) -> None:  # noqa: F811
+def test_it_saves_the_same_as_here(there: RemotePath, far: Path, tmp_path: Path) -> None:
     here = shutil.copytree(far / "data" / "demo", tmp_path / "demo")
     before = contents(here)
     *steps, result = saving.SaveTask(there, EDITS, None, tmp_path / "log").run()
@@ -161,7 +160,7 @@ def cut(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], None]]:
 @pytest.mark.parametrize("how", ["lost", "cancelled"])
 def test_breaking_it_off(
     there: RemotePath,
-    far: Path,  # noqa: F811
+    far: Path,
     tmp_path: Path,
     how: str,
 ) -> None:
@@ -185,7 +184,7 @@ def test_breaking_it_off(
 @needs_lerobot
 def test_losing_the_connection_when_it_was_told_to_go_on(
     there: RemotePath,
-    far: Path,  # noqa: F811
+    far: Path,
     tmp_path: Path,
     cut: Callable[[str], None],
 ) -> None:
@@ -206,7 +205,7 @@ def test_losing_the_connection_when_it_was_told_to_go_on(
 
 
 @needs_lerobot
-def test_an_operation_with_a_dataset_there(there: RemotePath, far: Path, tmp_path: Path) -> None:  # noqa: F811
+def test_an_operation_with_a_dataset_there(there: RemotePath, far: Path, tmp_path: Path) -> None:
     shutil.copytree(far / "data" / "demo", far / "data" / "other")
     operation, target = Merge((there.with_name("other"),)), there.with_segments("data/both")
     *_, result = saving.SaveTask(there, {}, target, tmp_path / "log", operation).run()
@@ -231,7 +230,7 @@ async def press(pilot: Pilot[None], *keys: str) -> None:
 
 
 @needs_lerobot
-async def test_saving_with_the_keys(there: RemotePath, far: Path) -> None:  # noqa: F811
+async def test_saving_with_the_keys(there: RemotePath, far: Path) -> None:
     address = f"robot-pc:{far.resolve()}/data"
     app = LazyLeRobot(open_dataset(there), Terminal("blocks"))
     async with app.run_test(size=(120, 40)) as pilot:
@@ -256,7 +255,7 @@ async def test_saving_with_the_keys(there: RemotePath, far: Path) -> None:  # no
                 await asyncio.sleep(0.05)
 
 
-async def test_what_is_missing_there_is_said(there: RemotePath, far: Path) -> None:  # noqa: F811
+async def test_what_is_missing_there_is_said(there: RemotePath, far: Path) -> None:
     stand_in(far.parent / "bin" / "lazylerobot", "sh -c 'exit 127'")
     app = LazyLeRobot(open_dataset(there), Terminal("blocks"))
     async with app.run_test(size=(120, 40)) as pilot:

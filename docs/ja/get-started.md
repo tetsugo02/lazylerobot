@@ -48,7 +48,7 @@ lazylerobot path/to/dataset
 
 ### 起動してから探す { #choose }
 
-path を付けずに起動すると，dataset を探して選ぶ画面から始まります．
+path を付けずに起動すると，dataset を探して選ぶ画面から始まります．その前に，dataset がこの PC にあるか，[別の PC](terminals.md#from-here) にあるかを尋ねます．ssh で login した先では尋ねません．
 
 ```bash
 lazylerobot
@@ -63,7 +63,7 @@ lazylerobot
 | `ls`，`ls folder` | folder を並べる．`●` が dataset |
 | `pwd` | 今の場所を表示する |
 
-++tab++ で名前を補完します．++up++ ++down++ で一覧の中を動き，++enter++ で選んだ行に決めます．空白を含む名前も，そのまま入力できます．++esc++ は入力を消し，空なら終了します．使える command はこれだけなので，ここで何かを変えたり消したりすることはありません．
+++tab++ で名前を補完します．++up++ ++down++ で一覧の中を動き，++enter++ で選んだ行に決めます．空白を含む名前も，そのまま入力できます．++esc++ は入力を消し，空なら前の画面に戻るか，終了します．使える command はこれだけなので，ここで何かを変えたり消したりすることはありません．
 
 dataset を見終わったら，++q++ でこの画面に戻り，別の dataset を開けます．++ctrl+c++ で終了します．`lazylerobot path/to/dataset` と起動したときは，++q++ でも終了します．
 

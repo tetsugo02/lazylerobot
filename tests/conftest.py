@@ -3,11 +3,15 @@ from __future__ import annotations
 import multiprocessing
 import os
 import shutil
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from lazylerobot import demo
+from lazylerobot.remote.place import OtherComputer
+from lazylerobot.remote.ssh import Connection
 
 LENGTHS = (40, 60, 30, 50)
 
@@ -40,3 +44,34 @@ def make_original(factory: pytest.TempPathFactory, per_file: int) -> Path:
 @pytest.fixture
 def dataset(original: Path, tmp_path: Path) -> Path:
     return Path(shutil.copytree(original, tmp_path / "demo"))
+
+
+# --- another computer, which is this one
+
+
+def stand_in(path: Path, command: str) -> None:
+    """A program that is found before the real one."""
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def far(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The home on a computer that is reached with a stand-in for ssh."""
+    home = tmp_path / "far"
+    home.mkdir()
+    stand_in(tmp_path / "bin" / "ssh", f'"{sys.executable}" "{Path(__file__).parent}/far_ssh.py"')
+    program = "import sys; from lazylerobot.cli import main; sys.exit(main())"
+    stand_in(tmp_path / "bin" / "lazylerobot", f"\"{sys.executable}\" -c '{program}'")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"), prepend=os.pathsep)
+    monkeypatch.setenv("FAR_HOME", str(home))
+    monkeypatch.setenv("FAR_LOG", str(tmp_path / "log"))
+    return home
+
+
+@pytest.fixture
+def place(far: Path) -> Iterator[OtherComputer]:
+    connection = Connection("robot-pc")
+    yield OtherComputer(connection)
+    connection.close()

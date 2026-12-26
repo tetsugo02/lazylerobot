@@ -37,7 +37,7 @@
 - **削除，task の変更，取り消し**：episode に削除の印を付けたり，task を変えたりできます．どの操作も1つずつ取り消せます．
 - **merge，split など**：公式の `lerobot-edit-dataset` の機能をすべて使えます．dataset の merge と split，feature の削除，動画の再 encode，画像から動画への変換，統計の再計算，upload ができます．
 - **安心して保存できる**：結果を LeRobot で読み込み，元の dataset と比べてから確定します．元の dataset は backup として残ります．
-- **SSH で快適**：映像を圧縮して送り，回線の速さに合わせて調整します．
+- **SSH で快適**：手元の PC から，別の PC にある dataset を開けます．送るのは見ている episode だけで，保存は dataset がある PC で行います．SSH 先で起動した場合は，映像を回線の速さに合わせて調整します．
 
 ## Quick start
 
@@ -56,7 +56,7 @@ lazylerobot path/to/dataset
 
 `path/to/dataset` には，`meta/` が入っている directory を指定します．dataset は v3.0 形式に限ります．見ることと，編集の印を付けることだけなら，`[lerobot]` は要りません．
 
-path を付けずに `lazylerobot` だけで起動すると，`cd`，`ls`，`pwd` と `tab` の補完で dataset を探してから開けます．
+path を付けずに `lazylerobot` だけで起動すると，`cd`，`ls`，`pwd` と `tab` の補完で dataset を探してから開けます．ssh でつながる別の PC にある dataset も，`lazylerobot robot-pc:path/to/dataset` で開けます．
 
 ## キー操作
 

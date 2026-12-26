@@ -45,7 +45,8 @@ the same on your own machine and over SSH.
   remove features, encode videos again, turn images into video, compute statistics, upload.
 - **Safe to save.** The result is loaded with LeRobot and compared with the original before it is
   put in place, and the original is kept as a backup.
-- **Made for SSH.** Pictures are compressed, and adapt to the speed of the connection.
+- **Made for SSH.** Open a dataset on another computer from your own: only the episode you look at is
+  sent, and saving is done over there. Or start lazylerobot there: pictures adapt to the connection.
 
 ## Quick start
 
@@ -67,7 +68,8 @@ lazylerobot path/to/dataset
 Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 
 Started as `lazylerobot`, without a path, it lets you look for a dataset first, with `cd`, `ls`, `pwd`
-and `tab`.
+and `tab`. The dataset can also be on another computer that you reach with ssh:
+`lazylerobot robot-pc:path/to/dataset`.
 
 ## Keys
 
