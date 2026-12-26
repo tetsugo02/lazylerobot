@@ -5,7 +5,8 @@
 <h1 align="center">lazylerobot</h1>
 
 <p align="center">
-  View and trim <a href="https://github.com/huggingface/lerobot">LeRobot</a> datasets in your terminal.
+  Clean up <a href="https://github.com/huggingface/lerobot">LeRobot</a> datasets in your terminal:<br>
+  watch, trim and delete bad episodes, even over SSH.
 </p>
 
 <p align="center">
@@ -47,6 +48,21 @@ the same on your own machine and over SSH.
   put in place, and the original is kept as a backup.
 - **Made for SSH.** Open a dataset on another computer from your own: only the episode you look at is
   sent, and saving is done over there. Or start lazylerobot there: pictures adapt to the connection.
+
+## Compared with LeRobot's own tools
+
+LeRobot comes with tools for its datasets. This one lets you watch and edit in the same place:
+
+| | Watch | Delete | Trim while you watch | Datasets reached by SSH |
+|---|---|---|---|---|
+| [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ one episode per run | – | – | open a port, or copy a file |
+| [Web visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ datasets on the Hub | flags them; you run the command | – | – |
+| [`lerobot-edit-dataset`](https://huggingface.co/docs/lerobot/using_dataset_tools) | – | ✓ by number | – | ✓ |
+| **lazylerobot** | ✓ | ✓ | ✓ | ✓ |
+
+This is as of LeRobot 0.7.1. For some things the others are the better choice: the web visualizer can
+replay the robot in 3D and analyses how it moves, and `lerobot-edit-dataset` can be called from a
+script. Here, too, it is LeRobot's own functions that delete the episodes.
 
 ## Quick start
 

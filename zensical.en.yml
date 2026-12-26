@@ -1,5 +1,5 @@
 INHERIT: docs/base.yml
-site_description: View and edit LeRobot datasets in your terminal
+site_description: "Clean up LeRobot datasets in your terminal: watch, trim and delete bad episodes, even over SSH"
 docs_dir: docs/en
 site_dir: site/en
 site_url: https://tetsugo02.github.io/lazylerobot/en/

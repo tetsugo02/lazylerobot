@@ -5,7 +5,8 @@
 <h1 align="center">lazylerobot</h1>
 
 <p align="center">
-  <a href="https://github.com/huggingface/lerobot">LeRobot</a> の dataset を，terminal の中で見て trim する tool です．
+  <a href="https://github.com/huggingface/lerobot">LeRobot</a> の dataset を，terminal の中で整理する tool です．<br>
+  映像を見ながら trim し，失敗した episode を消せます．SSH 越しでも使えます．
 </p>
 
 <p align="center">
@@ -38,6 +39,19 @@
 - **merge，split など**：公式の `lerobot-edit-dataset` の機能をすべて使えます．dataset の merge と split，feature の削除，動画の再 encode，画像から動画への変換，統計の再計算，upload ができます．
 - **安心して保存できる**：結果を LeRobot で読み込み，元の dataset と比べてから確定します．元の dataset は backup として残ります．
 - **SSH で快適**：手元の PC から，別の PC にある dataset を開けます．送るのは見ている episode だけで，保存は dataset がある PC で行います．SSH 先で起動した場合は，映像を回線の速さに合わせて調整します．
+
+## 公式 tool との違い
+
+LeRobot にも，dataset のための tool があります．lazylerobot では，見ることと編集することを同じ画面でできます．
+
+| | 映像を見る | 削除 | 見ながら trim | SSH 先の dataset |
+|---|---|---|---|---|
+| [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ 1回の起動で1 episode | – | – | port を開けるか，file を copy する |
+| [web の visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ Hub にある dataset | 印を付けるだけ．command は自分で実行する | – | – |
+| [`lerobot-edit-dataset`](https://huggingface.co/docs/lerobot/using_dataset_tools) | – | ✓ 番号で指定する | – | ✓ |
+| **lazylerobot** | ✓ | ✓ | ✓ | ✓ |
+
+LeRobot 0.7.1 の時点の比較です．公式 tool の方が向くこともあります．robot の 3D 表示や動きの分析には web の visualizer，script からの一括処理には `lerobot-edit-dataset` が便利です．lazylerobot も，episode の削除には LeRobot 自身の関数を使っています．
 
 ## Quick start
 

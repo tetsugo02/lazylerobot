@@ -1,6 +1,6 @@
 # lazylerobot
 
-**[LeRobot](https://github.com/huggingface/lerobot) の dataset を，terminal の中で見て trim する tool です．**
+**[LeRobot](https://github.com/huggingface/lerobot) の dataset を，terminal の中で整理する tool です．映像を見ながら trim し，失敗した episode を消せます．SSH 越しでも使えます．**
 
 すべての camera の映像を関節の curve と並べて再生し，episode の両端を drag して trim し，失敗した episode を消して保存できます．browser も server も port の転送も要りません．手元の PC でも SSH 先でも，同じように動きます．
 
