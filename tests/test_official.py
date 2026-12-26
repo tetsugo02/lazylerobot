@@ -7,6 +7,7 @@ only runs when LAZYLEROBOT_ONLINE is set.
 from __future__ import annotations
 
 import os
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,8 @@ from lazylerobot.edit import operations as ops
 from lazylerobot.edit import save as saving
 from lazylerobot.edit.session import EpisodeEdit
 from lazylerobot.media.decoder import ImageSource, VideoSource
+from lazylerobot.remote.hub import Hub
+from lazylerobot.remote.place import open_dataset
 
 pytestmark = pytest.mark.skipif(
     not (os.environ.get("LAZYLEROBOT_ONLINE") and backend.is_available()),
@@ -58,6 +61,47 @@ def test_the_pictures_are_those_that_lerobot_reads(official: Path) -> None:
             shown = source.read(frame, (width, height)) / 255
             expected = backend.read_frame(frames, int(first[index]) + frame)[camera]
             np.testing.assert_allclose(shown, expected.transpose(1, 2, 0), atol=1.5 / 255)
+
+
+def test_reading_it_straight_from_the_hub(official: Path) -> None:
+    here, name = Dataset.open(official), official.parent.parent.name.rpartition("--")[2]
+    with closing(Hub(f"lerobot/{name}")) as hub:
+        there = open_dataset(hub.root)
+        # LeRobot takes the version that has a tag. It need not be the newest one.
+        assert there.features == here.features and there.stats == here.stats
+        assert [(e.length, e.task) for e in there.episodes] == [
+            (e.length, e.task) for e in here.episodes
+        ]
+        camera, key = here.cameras[0], "observation.state"
+        for index in (0, len(here.episodes) - 1):
+            pictures, values = [], []
+            for dataset in (here, there):
+                episode = dataset.episodes[index]
+                source = (
+                    VideoSource(episode.videos[camera], dataset.fps)
+                    if camera in episode.videos
+                    else ImageSource(dataset, episode, camera)
+                )
+                pictures.append(source.read(episode.length // 2, (96, 96)))
+                values.append(dataset.read_columns(episode, [key])[key])
+            np.testing.assert_array_equal(*pictures)
+            np.testing.assert_array_equal(*values)
+
+
+def test_saving_it_from_the_hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Hub sends large files in a way of its own, which the stand-in for it does not know."""
+    from huggingface_hub import snapshot_download
+
+    monkeypatch.setenv("HF_LEROBOT_HOME", str(tmp_path / "lerobot"))
+    with closing(Hub("lerobot/pusht")) as hub:
+        first = {0: EpisodeEdit(deleted=True)}
+        task = saving.SaveTask(hub.root, first, tmp_path / "saved", tmp_path / "log")
+        *steps, result = task.run()
+    assert isinstance(result, saving.SaveResult) and result.episodes == 205
+    assert any(str(step).startswith("Downloading: ") for step in steps)
+    whole = Path(snapshot_download("lerobot/pusht", repo_type="dataset", token=False))
+    for one, other in zip(states(tmp_path / "saved"), states(whole)[1:], strict=True):
+        np.testing.assert_array_equal(one, other)
 
 
 def test_editing(official: Path, tmp_path: Path) -> None:

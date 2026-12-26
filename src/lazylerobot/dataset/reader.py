@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -14,7 +15,7 @@ import numpy.typing as npt
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from lazylerobot.remote.files import RemotePath, readable
+from lazylerobot.remote.files import RemotePath, address_of, readable
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -119,15 +120,15 @@ class Dataset:
         path = path.resolve()
         info_path = path / INFO
         if not info_path.is_file():
-            raise DatasetError(f"{path} is not a LeRobot dataset (no {INFO})")
+            raise DatasetError(f"{address_of(path)} is not a LeRobot dataset (no {INFO})")
         try:
             info: dict[str, Any] = json.loads(info_path.read_text())
         except json.JSONDecodeError as error:
-            raise DatasetError(f"{info_path} is not valid JSON: {error}") from error
+            raise DatasetError(f"{address_of(info_path)} is not valid JSON: {error}") from error
         version = str(info.get("codebase_version", ""))
         if not version.startswith(SUPPORTED_VERSION):
             raise DatasetError(
-                f"{path} has format {version or 'unknown'}; only v3.0 is supported. "
+                f"{address_of(path)} has format {version or 'unknown'}; only v3.0 is supported. "
                 "Convert it first with LeRobot's convert_dataset_v21_to_v30."
             )
         features = {k: cls._feature(k, v) for k, v in info["features"].items()}
@@ -165,19 +166,22 @@ class Dataset:
         root: Path, info: Mapping[str, Any], features: Mapping[str, Feature]
     ) -> tuple[list[Episode], bool]:
         """The episodes, and whether all files describe them completely."""
-        cameras = [k for k, f in features.items() if f.dtype == "video"]
-        rows: list[dict[str, Any]] = []
-        is_complete = True
-        for path in sorted((root / EPISODES_DIR).glob("*/*.parquet")):
+
+        def read(path: Path) -> tuple[list[dict[str, Any]], bool]:
             with pq.ParquetFile(readable(path)) as file:  # opened once: the statistics make it slow
                 wanted = [n for n in file.schema_arrow.names if not n.startswith("stats/")]
-                rows.extend(file.read(columns=wanted).to_pylist())
-            is_complete = is_complete and EPISODE_COLUMNS <= set(wanted)
+                return file.read(columns=wanted).to_pylist(), EPISODE_COLUMNS <= set(wanted)
+
+        cameras = [k for k, f in features.items() if f.dtype == "video"]
+        with ThreadPoolExecutor(8) as threads:  # what is not here is mostly waited for
+            parts = list(threads.map(read, sorted((root / EPISODES_DIR).glob("*/*.parquet"))))
+        rows = [row for part, _ in parts for row in part]
+        is_complete = all(complete for _, complete in parts)
         rows.sort(key=lambda row: row["episode_index"])
         if [row["episode_index"] for row in rows] != list(range(len(rows))):
-            raise DatasetError(f"{root}: episode indices are not 0..{len(rows) - 1}")
+            raise DatasetError(f"{address_of(root)}: episode indices are not 0..{len(rows) - 1}")
         if not rows:
-            raise DatasetError(f"{root} has no episodes")
+            raise DatasetError(f"{address_of(root)} has no episodes")
         if any(not row.get("tasks") for row in rows):  # as LeRobot's conversion leaves them
             found = Dataset._tasks_in_data(root)
             for row in rows:

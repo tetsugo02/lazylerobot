@@ -1,4 +1,4 @@
-"""View and edit LeRobot datasets in the terminal."""
+"""Watch, trim and delete episodes of LeRobot datasets in the terminal."""
 
 from importlib.metadata import version
 

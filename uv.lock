@@ -581,6 +581,7 @@ version = "0.2.4"
 source = { editable = "." }
 dependencies = [
     { name = "av" },
+    { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "pyarrow" },
@@ -613,6 +614,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "av", specifier = ">=15.0.0" },
+    { name = "huggingface-hub", specifier = ">=1.0" },
     { name = "lerobot", extras = ["dataset"], marker = "extra == 'lerobot'", specifier = ">=0.7" },
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "pillow", specifier = ">=11.0.0" },

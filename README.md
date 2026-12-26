@@ -47,14 +47,18 @@ the same on your own machine and over SSH.
   put in place, and the original is kept as a backup.
 - **Made for SSH.** Open a dataset on another computer from your own: only the episode you look at is
   sent, and saving is done over there. Or start lazylerobot there: pictures adapt to the connection.
+- **Straight from the Hub.** Open a dataset on the Hugging Face Hub by its name. Only what you look at
+  is fetched, which takes seconds even for one with 95,000 episodes. It is downloaded when you save.
 
 ## Quick start
 
 You need Linux or macOS, and [uv](https://docs.astral.sh/uv/), which gets Python 3.12 or newer for
-you if it is missing. Try it on a small synthetic dataset, without installing anything:
+you if it is missing. Try it without installing anything, on a small synthetic dataset or on one of
+the LeRobot team on the Hugging Face Hub:
 
 ```bash
 uvx lazylerobot --demo
+uvx lazylerobot --repo-id lerobot/svla_so100_stacking
 ```
 
 Install it, with what saving needs (LeRobot and PyTorch, which are large):
@@ -69,7 +73,8 @@ Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 
 Started as `lazylerobot`, without a path, it lets you look for a dataset first, with `cd`, `ls`, `pwd`
 and `tab`. The dataset can also be on another computer that you reach with ssh:
-`lazylerobot robot-pc:path/to/dataset`.
+`lazylerobot robot-pc:path/to/dataset`. And with `--repo-id somebody/something` you open one on the Hub,
+or one of that name that LeRobot has recorded here.
 
 ## Keys
 

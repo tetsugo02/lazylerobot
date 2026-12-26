@@ -28,7 +28,7 @@ from lazylerobot.edit.trim import (
 from lazylerobot.edit.verify import CheckFailed, verify
 from lazylerobot.edit.worker import LEFTOVERS, Cancelled, SaveError, Task, Unsure
 from lazylerobot.plugins import PLUGINS, KeptEpisode
-from lazylerobot.remote.files import RemotePath
+from lazylerobot.remote.files import connection_of
 
 __all__ = ["Cancelled", "SaveError", "SaveResult", "SaveTask", "Unsure", "save"]
 
@@ -397,9 +397,9 @@ class SaveTask:
         operation: ops.Operation | None = None,
     ) -> None:
         scratch = None  # another computer knows better where things are, and cleans up itself
-        if not isinstance(root, RemotePath):
+        if connection_of(root) is None:
             scratch = scratch_path((target or root).expanduser().resolve())
-        self._root = root
+        self._path = Path if connection_of(root) is None else root.with_segments
         request = {
             "target": None if target is None else str(target),
             "edits": edits_to_json(edits),
@@ -417,7 +417,7 @@ class SaveTask:
             if "progress" in message:
                 yield str(message["progress"])
             elif "done" in message:
-                done, path = message["done"], self._root.with_segments
+                done, path = message["done"], self._path
                 yield SaveResult(
                     path(done["path"]),
                     path(done["backup"]) if done["backup"] else None,
@@ -427,11 +427,22 @@ class SaveTask:
                 )
 
 
+def _here(root: str, report: Report) -> Path:
+    """The dataset on this computer. If it is on the Hub, it has to be fetched first."""
+    if not root.startswith("hf://"):
+        return Path(root)
+    from lazylerobot.remote.hub import named
+
+    if (found := named(root)) is None:
+        raise SaveError(f"{root} is not a dataset")
+    return backend.download(*found, report)
+
+
 def perform(
     request: Mapping[str, Any], report: Report, wait_for_go: Callable[[], None]
 ) -> dict[str, Any]:
     """What the child process does."""
-    root, operation = Path(request["root"]), request["operation"]
+    root, operation = _here(request["root"], report), request["operation"]
     target = Path(request["target"]).expanduser() if request["target"] else None
     scratch = request["scratch"]
     LEFTOVERS.append(Path(scratch) if scratch else scratch_path((target or root).resolve()))

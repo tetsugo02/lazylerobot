@@ -27,6 +27,14 @@ python -m lerobot.scripts.convert_dataset_v21_to_v30 \
 
 変換前の dataset は，隣に `my-dataset_old` として残ります．`--push-to-hub=false` を付けないと，LeRobot は Hugging Face Hub にある `me/my-dataset` も置き換えます．
 
+## 「there is no dataset ... on the Hugging Face Hub, or it is private」と出る
+
+名前は，Hub の page の address のうち，`huggingface.co/datasets/` に続く部分です（例：`lerobot/pusht`）．非公開の dataset を見るには，`hf auth login` で login するか，`HF_TOKEN` を設定してください．Hub は，非公開なのか存在しないのかを区別して教えません．
+
+## 「the Hugging Face Hub cannot be reached」と出る
+
+接続を確かめてから，別の frame か episode に移ってください．足りない部分をもう一度取りに行きます．mirror を使うときは，`HF_ENDPOINT` にその address を設定します．
+
 ## 「Not saved. The dataset is as it was.」と出る
 
 保存できませんでした．dataset は元のままです．続く message に理由があります．詳しい記録は `~/.local/state/lazylerobot/save.log`（`$XDG_STATE_HOME` を設定していればその下）にあります．問題のない dataset で確認に失敗した場合は，[報告](https://github.com/tetsugo02/lazylerobot/issues) してください．

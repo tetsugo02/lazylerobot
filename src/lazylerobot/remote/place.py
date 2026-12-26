@@ -46,7 +46,7 @@ class OtherComputer:
 
 
 def open_dataset(path: Path) -> Dataset:
-    """Open a dataset on any computer. On another one it is read again, as it is now."""
+    """Open a dataset, wherever it is. If that is not here, it is read again, as it is now."""
     if not isinstance(path, RemotePath):
         return Dataset.open(path)
     root = path.resolve()
@@ -62,7 +62,7 @@ def _warm(root: RemotePath) -> None:
     """What describes a dataset is in many small files. All of them are needed."""
     meta = root / "meta"
     try:
-        found = root.files.sftp.folder(str(meta))
+        found = root.files.source.folder(str(meta))
     except ConnectionLost:
         raise
     except OSError:

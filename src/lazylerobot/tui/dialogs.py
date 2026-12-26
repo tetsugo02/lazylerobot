@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Iterable, Sequence
 from typing import ClassVar
@@ -14,6 +15,8 @@ from textual.widgets import Button, Input, OptionList, SelectionList, Static
 from textual.widgets.option_list import Option
 
 from lazylerobot.dataset.reader import Channel
+
+NUMBER = re.compile(r"[\d.]+")
 
 STYLE = """
 {name} {{ align: center middle; background: transparent; }}
@@ -173,7 +176,10 @@ class ProgressDialog(ModalScreen[None]):
             shown.update(self._text())
 
     def add(self, step: str) -> None:
-        self._steps.append((step, time.monotonic()))
+        began = time.monotonic()
+        if self._steps and NUMBER.sub("", self._steps[-1][0]) == NUMBER.sub("", step):
+            began = self._steps.pop()[1]  # it is the same one, which says how far it is
+        self._steps.append((step, began))
         self._show()
 
     def action_cancel(self) -> None:

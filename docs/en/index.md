@@ -14,6 +14,7 @@ uvx lazylerobot --demo
 
 ## What it does
 
+- **Opens** datasets on this computer, on another one over SSH, and on the Hugging Face Hub
 - **Shows** all cameras of an episode in step with its joint curves
 - **Trims** the start and the end of an episode and encodes no more than a few frames again
 - **Flags** bad starts and ends, to trim them later one by one or all at once

@@ -1,4 +1,5 @@
-"""Run long work in a process of its own, on the computer that has the dataset.
+"""Run long work in a process of its own, on the computer that has the dataset. For one that is on
+the Hugging Face Hub, that is this computer, and the work begins with a download.
 
 The work imports torch, and what LeRobot and FFmpeg print would otherwise land on the screen
 of the TUI. The two processes talk in JSON lines. On this computer the other one is
@@ -25,7 +26,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from lazylerobot import __version__
-from lazylerobot.remote.files import RemotePath
+from lazylerobot.remote.files import connection_of, told
 
 JOBS = {
     "save": "lazylerobot.edit.save",
@@ -70,13 +71,12 @@ class Task:
         log: Path,
         scratch: Path | None = None,
     ) -> None:
-        """The work is done on the computer that ``root`` is on."""
-        self._request = {"job": job, "root": str(root), **request}
+        self._request = {"job": job, "root": told(root), **request}
         self._log, self._scratch = log, scratch
         self._host, self._command = "", [sys.executable, "-m", "lazylerobot.edit.worker"]
-        if isinstance(root, RemotePath):
-            self._host = root.files.host
-            self._command = root.files.connection.command(self._host, START_THERE)
+        if (connection := connection_of(root)) is not None:
+            self._host = connection.host
+            self._command = connection.command(self._host, START_THERE)
         self._their_log = str(log)
         self._process: subprocess.Popen[str] | None = None
         self._lock = threading.Lock()

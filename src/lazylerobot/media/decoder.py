@@ -16,15 +16,15 @@ from PIL import Image
 
 from lazylerobot.dataset.reader import Dataset, Episode, VideoSlice
 from lazylerobot.media.kitty import Colours
-from lazylerobot.remote.files import BLOCK, Part, RemotePath, readable
+from lazylerobot.remote.files import Part, RemotePath, readable
 
 RGB = npt.NDArray[np.uint8]
 Size = tuple[int, int]
 """Width and height in pixels."""
 
 STAY = 0.3
-"""Seconds after which an episode is not only passed by. Then all of it is fetched, if it is on
-another computer."""
+"""Seconds after which an episode is not only passed by. Then all of it is fetched, if it is not
+on this computer."""
 
 
 class FrameSource(Protocol):
@@ -79,7 +79,7 @@ class VideoSource:
         return self._last
 
     def part(self) -> Part | None:
-        """In which part of its file the episode is, if that is on another computer."""
+        """In which part of its file the episode is, if that is not on this computer."""
         path = self._video.path
         if not isinstance(path, RemotePath):
             return None
@@ -95,7 +95,8 @@ class VideoSource:
             if stream.duration is not None and after < (stream.start_time or 0) + stream.duration:
                 container.seek(after, stream=stream, backward=False, any_frame=True)
                 last = next((p.pos for p in container.demux(stream) if p.pos is not None), last)
-        return Part(str(path), first // BLOCK, max(first, last - 1) // BLOCK)
+        step = path.files.block_size
+        return Part(str(path), first // step, max(first, last - 1) // step)
 
     def close(self) -> None:
         self._container.close()

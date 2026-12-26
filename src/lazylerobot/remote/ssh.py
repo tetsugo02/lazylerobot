@@ -70,7 +70,7 @@ class Connection:
     """
 
     def __init__(self, host: str) -> None:
-        self.host = host
+        self.host, self.prefix = host, f"{host}:"
         # The name of a socket has to be short, and the usual folder on macOS is not.
         self._folder = Path(tempfile.mkdtemp(prefix="lazylerobot-", dir="/tmp"))
         self._socket, self._log = self._folder / "s", self._folder / "log"
