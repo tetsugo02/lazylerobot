@@ -170,6 +170,17 @@ def parse_split(text: str, episodes: Sequence[int]) -> Split:
     return Split(_pick(numbers, episodes))
 
 
+def episode_ranges(numbers: Sequence[int]) -> list[str]:
+    """``0-3``, ``5`` and ``7-9``, as ``parse_split`` reads them. They have to be in order."""
+    groups: list[list[int]] = []
+    for number in numbers:
+        if groups and number == groups[-1][1] + 1:
+            groups[-1][1] = number
+        else:
+            groups.append([number, number])
+    return [f"{a}-{b}" if a != b else f"{a}" for a, b in groups]
+
+
 def _share_out(shares: Mapping[str, float], episodes: Sequence[int]) -> dict[str, tuple[int, ...]]:
     """The way LeRobot does it: in order, nobody empty, what is left goes to the last."""
     if sum(shares.values()) > 1.0 + 1e-9:

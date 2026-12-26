@@ -33,6 +33,7 @@
 - **見ながら切れる**：すべての camera が関節の curve と同期して動きます．Ghostty と Kitty ではくっきりした映像，それ以外では色つきの block で表示します．
 - **mouse で trim**：バーの端を drag するか，`i` と `o` を押します．encode し直すのは切れ目の数 frame だけなので，速く，ほかの部分の画質は変わりません．
 - **先に旗，あとで trim**：全部の episode をひと通り見ながら，始まりや終わりが悪いものにキー1つで旗を付けます．あとで旗から旗へ移動して切るか，まとめて切ります．
+- **SQL で絞り込み**：`seconds < 5 AND NOT deleted` や `label = 'success'` のような条件に合う episode だけを表示し，まとめて trim，削除，書き出しができます．
 - **削除，task の変更，取り消し**：episode に削除の印を付けたり，task を変えたりできます．どの操作も1つずつ取り消せます．
 - **merge，split など**：公式の `lerobot-edit-dataset` の機能をすべて使えます．dataset の merge と split，feature の削除，動画の再 encode，画像から動画への変換，統計の再計算，upload ができます．
 - **安心して保存できる**：結果を LeRobot で読み込み，元の dataset と比べてから確定します．元の dataset は backup として残ります．
@@ -65,6 +66,7 @@ lazylerobot path/to/dataset
 | `i` / `o` / `x` | 今の frame より前を切る / 後ろを切る / trim をやめる |
 | `b` / `e` | 始まり / 終わりが悪いという旗を付けて次へ（`n` / `N`：旗へ移動） |
 | `I` / `O` | 多くの episode の始まり / 終わりをまとめて切る |
+| `/` / `D` | episode を絞り込む / 表示中のすべてに削除の印 |
 | `d` / `t` | 削除の印 / task の変更（`T`：まとめて変更） |
 | `m` | tool：merge，split など |
 | `c` | 表示する curve を選ぶ（`a`：全部 / なし） |

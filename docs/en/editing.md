@@ -61,11 +61,50 @@ stay with their episodes when those get new numbers. They are remembered when yo
 ## Trim many episodes at once { #many }
 
 ++shift+i++ cuts the same number of frames off the start of many episodes, and ++shift+o++ off the
-end: those with a flag for that side, those with the same task as this one, or all. Go to the first
-or the last frame you want to keep before, and the number is filled in.
+end: those with a flag for that side, those with the same task as this one, or all. With a
+[filter](#filter), those that are shown come first. Go to the first or the last frame you want to keep
+before, and the number is filled in.
 
 The number is counted from the end of the recording. What you have cut already stays cut, and
 episodes that are too short are left alone. ++u++ takes back all of it.
+
+## Filter the episodes { #filter }
+
+++slash++ opens a line for a condition in SQL: the part that comes after `WHERE`. ++enter++ shows only
+the episodes for which it holds, and ++escape++ shows all of them again.
+
+| Condition | Shows |
+|---|---|
+| `seconds < 5 AND NOT deleted` | short episodes that are not marked for deletion |
+| `task LIKE '%cube%'` | those with this text in their task, in upper or lower case |
+| `label = 'failure' OR flagged` | those that failed, and those with a flag |
+| `seconds < (SELECT avg(seconds) FROM episodes) / 2` | those shorter than half the average |
+| `ORDER BY seconds` | all of them, the shortest first |
+
+These columns are there:
+
+| Column | |
+|---|---|
+| `episode` | the number |
+| `task` | the task, as you see it in the list |
+| `seconds` `frames` | the length of what is kept |
+| `deleted` `trimmed` `new_task` | whether it is marked so |
+| `flagged` `bad_start` `bad_end` | whether it has any [flag](#flags), or this one |
+| `label` | how the recorder has judged it, such as `success`; `NULL` when it has not |
+
+While you write, the right side says how many episodes fit, or what is wrong. ++right++ completes the
+name of a column. To change the filter, press ++slash++ again.
+
+With a filter on,
+
+- the keys for the previous and next episode or flag go through the episodes that are shown;
+- ++shift+d++ marks all of them for deletion. When all are marked, it takes the marks back;
+- ++shift+i++, ++shift+o++ and ++shift+t++ offer them first;
+- [Split](tools.md#split) is filled in with their numbers, which makes a new dataset of just those.
+
+A filter only hides. **Saving and the tools are about the whole dataset, whatever is shown.** The list
+stays as it is while you work, also when an episode does not fit any more. Press ++slash++ and
+++enter++ to filter again. After saving, the same episodes are shown, with their new numbers.
 
 ## Delete an episode
 
@@ -77,7 +116,8 @@ to stay.
 ++t++ asks for the new text. The tasks of the dataset are listed below it: choose one (++tab++ goes
 to the list), or type another. The change is for this episode only.
 
-++shift+t++ changes many episodes at once: those with the same task as this one, or all of them.
+++shift+t++ changes many episodes at once: those with the same task as this one, all of them, or those
+that a [filter](#filter) shows.
 
 ## Choose the curves
 
