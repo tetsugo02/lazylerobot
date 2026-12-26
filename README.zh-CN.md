@@ -41,6 +41,7 @@
 - **合并、拆分等**：支持官方 `lerobot-edit-dataset` 的全部功能：合并和拆分数据集、删除特征、重新编码视频、把图像转换为视频、重新计算统计信息、上传。
 - **放心保存**：保存结果会先用 LeRobot 加载，并与原数据集比对，确认无误才会生效；原数据集会作为备份保留。
 - **为 SSH 而设计**：可以在自己的电脑上打开另一台电脑里的数据集，只传输正在查看的 episode，保存则在那台电脑上进行。也可以在那台电脑上启动，画面会随连接速度自动调整。
+- **直接打开 Hub 上的数据集**：用名称就能打开 Hugging Face Hub 上的数据集。只读取正在查看的部分，即使有 9.5 万个 episode，几秒钟就能打开；保存时才会下载。
 
 ## 与官方工具的区别
 
@@ -57,10 +58,11 @@ LeRobot 自带了处理数据集的工具。lazylerobot 让你在同一个界面
 
 ## 快速开始
 
-需要 Linux 或 macOS，以及 [uv](https://docs.astral.sh/uv/)。如果没有 Python 3.12 或更高版本，uv 会自动准备。先用一个小型合成数据集试试，无需安装：
+需要 Linux 或 macOS，以及 [uv](https://docs.astral.sh/uv/)。如果没有 Python 3.12 或更高版本，uv 会自动准备。无需安装，先用一个小型合成数据集，或者 Hugging Face Hub 上 LeRobot 团队的数据集试试：
 
 ```bash
 uvx lazylerobot --demo
+uvx lazylerobot --repo-id lerobot/svla_so100_stacking
 ```
 
 安装时一并装上保存所需的组件（LeRobot 和 PyTorch，体积较大）：
@@ -72,7 +74,7 @@ lazylerobot path/to/dataset
 
 `path/to/dataset` 是包含 `meta/` 的目录。数据集必须是 v3.0 格式。如果只想查看数据集和标记修改，可以去掉 `[lerobot]`。
 
-不带路径，只用 `lazylerobot` 启动时，可以先用 `cd`、`ls`、`pwd` 和 `tab` 补全查找数据集，再打开它。数据集也可以在另一台能用 ssh 连接的电脑上：`lazylerobot robot-pc:path/to/dataset`。
+不带路径，只用 `lazylerobot` 启动时，可以先用 `cd`、`ls`、`pwd` 和 `tab` 补全查找数据集，再打开它。数据集也可以在另一台能用 ssh 连接的电脑上：`lazylerobot robot-pc:path/to/dataset`。加上 `--repo-id somebody/something`，可以打开 Hub 上的数据集，或者 LeRobot 用这个名称在本机录制的数据集。
 
 ## 按键
 

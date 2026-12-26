@@ -12,6 +12,12 @@ uvx lazylerobot --demo
 
 ++space++ で再生し，一番下のバーの黄色い端を drag すると trim できます．++q++ で終了します．合成 dataset は，終了すると消えます．
 
+[Hugging Face Hub](#hub) にある，実際の robot の dataset も開けます．
+
+```bash
+uvx lazylerobot --repo-id lerobot/svla_so100_stacking
+```
+
 ## install する { #install-it }
 
 === "見て，保存もする"
@@ -67,6 +73,20 @@ lazylerobot
 
 dataset を見終わったら，++q++ でこの画面に戻り，別の dataset を開けます．++ctrl+c++ で終了します．`lazylerobot path/to/dataset` と起動したときは，++q++ でも終了します．
 
+### Hugging Face Hub から開く { #hub }
+
+Hub での名前を指定します．
+
+```bash
+lazylerobot --repo-id lerobot/svla_so100_stacking
+```
+
+読むのは見ている episode だけで，memory にだけ置きます．大きな dataset もすぐに開き，disk には何も残りません．付けた印は，新しい version が upload されるまで覚えています．[保存](saving.md#hub) するときは，dataset 全体を download します．
+
+同じ名前の dataset が `~/.cache/huggingface/lerobot/` にあれば，LeRobot と同じように，そちらを開きます．LeRobot はここに記録するので，自分で記録したものも同じように開けます．最近の LeRobot は，名前に日時を付けます（例：`--repo-id me/my-dataset_20260131_120000`）．
+
+非公開の dataset を見るには，一度 `hf auth login` で login するか，`HF_TOKEN` を設定してください．利用条件への同意を求める dataset では，先に Hub の page で同意してください．Hub の mirror を使うときは，`HF_ENDPOINT` にその address を設定します．
+
 ## 画面
 
 ![画面：左に episode の一覧，右に2つの camera と curve とバー](images/screen.png)
@@ -84,6 +104,7 @@ episode の一覧に付く印は，`✂` が trim，`✗` が削除，`✎` が 
 
 | option | 動作 |
 |---|---|
+| `--repo-id NAME` | [Hugging Face Hub](#hub) での名前で dataset を開く |
 | `--demo` | 自分の dataset の代わりに合成 dataset を開く |
 | `--images auto` | terminal に合わせて決める（既定） |
 | `--images kitty` | くっきりした映像．対応が確認されていない terminal でも使う |

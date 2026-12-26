@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from collections.abc import Mapping, Sequence
+import shutil
+import threading
+import time
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +25,60 @@ INSTALL_HINT = "Saving needs LeRobot: pip install 'lazylerobot[lerobot]'"
 
 def is_available() -> bool:
     return all(importlib.util.find_spec(name) for name in ("lerobot", "torch", "datasets"))
+
+
+def download(repo_id: str, commit: str, report: Callable[[str], None]) -> Path:
+    """Get a dataset from the Hub, unless it is here already. It goes to where LeRobot itself
+    keeps what it downloads, so that nobody has to do that again."""
+    from huggingface_hub import snapshot_download
+    from lerobot.utils.constants import HF_LEROBOT_HUB_CACHE
+
+    folder = Path(HF_LEROBOT_HUB_CACHE)
+    what: dict[str, Any] = {"repo_type": "dataset", "revision": commit, "cache_dir": folder}
+    files = snapshot_download(repo_id, dry_run=True, **what)
+    missing = sum(file.file_size or 0 for file in files if file.will_download)
+    if missing:
+        folder.mkdir(parents=True, exist_ok=True)
+        free = shutil.disk_usage(folder).free
+        if free < missing * 1.05:
+            raise OSError(
+                f"not enough space in {folder} to download {repo_id}: "
+                f"{missing / 1e9:.1f} GB needed, {free / 1e9:.1f} GB free"
+            )
+        what["tqdm_class"] = _progress(missing, report)
+    return Path(snapshot_download(repo_id, **what))
+
+
+def _progress(size: int, report: Callable[[str], None]) -> type:
+    """A progress bar for ``huggingface_hub`` that is not drawn. Instead it says every second how
+    much has arrived."""
+    from tqdm import tqdm
+
+    lock, arrived = threading.Lock(), Counter[str]()
+    said = time.monotonic()
+
+    def say() -> None:
+        # There is one bar for what has come through the network, and one for what is on the
+        # disk. Which one is ahead depends on how the Hub sends it.
+        done = min(size, max(arrived.values(), default=0))
+        report(f"Downloading: {done / 1e6:.0f} of {size / 1e6:.0f} MB")
+
+    class Bar(tqdm):  # type: ignore[misc]
+        def __init__(self, *arguments: Any, name: object = None, **options: Any) -> None:
+            super().__init__(*arguments, **{**options, "disable": True})
+            self._about = str(options.get("desc")) if options.get("unit") == "B" else ""
+
+        def update(self, count: float | None = 1) -> None:
+            nonlocal said
+            with lock:
+                if self._about:
+                    arrived[self._about] += int(count or 0)
+                if time.monotonic() - said >= 1:
+                    said = time.monotonic()
+                    say()
+
+    say()
+    return Bar
 
 
 def open_dataset(root: Path) -> Any:

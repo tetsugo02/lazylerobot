@@ -31,6 +31,17 @@ python -m lerobot.scripts.convert_dataset_v21_to_v30 \
 The old version is kept beside it as `my-dataset_old`. Without `--push-to-hub=false`, LeRobot also
 replaces the dataset `me/my-dataset` on the Hugging Face Hub.
 
+## "there is no dataset ... on the Hugging Face Hub, or it is private"
+
+The name is what follows `huggingface.co/datasets/` in the address of its page, such as
+`lerobot/pusht`. To see a private dataset, log in with `hf auth login`, or set `HF_TOKEN`: the Hub does
+not say whether a dataset is private or does not exist.
+
+## "the Hugging Face Hub cannot be reached"
+
+Check your connection, then move on to another frame or episode: what is missing is asked for again. For
+a mirror, set `HF_ENDPOINT` to its address.
+
 ## "Not saved. The dataset is as it was."
 
 The message says what went wrong. The details are in `~/.local/state/lazylerobot/save.log`, or

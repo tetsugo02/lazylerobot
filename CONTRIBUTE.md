@@ -46,6 +46,9 @@ tests depend on. A pull request that makes a release or changes the dependencies
 3.13 and 3.14, macOS, a run without LeRobot, and some small datasets of the LeRobot team. All of that
 also runs once a week. To run it for another branch: `gh workflow run test.yml --ref <branch>`.
 
+No test needs a network: there are stand-ins for ssh (`tests/far_ssh.py`) and for the Hugging Face Hub
+(`tests/far_hub.py`).
+
 For a first look, `LAZYLEROBOT_QUICK=1` leaves out one of two layouts of the files, as for an ordinary
 pull request.
 
@@ -63,7 +66,7 @@ so for changes to what is drawn, also look at it in Ghostty or Kitty, and with `
 | `edit/` | staged edits and undo, filters, trimming, operations on whole datasets, saving and checking |
 | `backends/` | the only place that calls LeRobot |
 | `media/` | decodes and cuts video, talks to the terminal |
-| `remote/` | reads datasets on other computers through ssh |
+| `remote/` | reads datasets on other computers through ssh, and on the Hugging Face Hub |
 | `tui/` | the screen, built with Textual |
 | `plugins/` | keep the files of a recorder in step with an edited dataset |
 | `demo.py` | the synthetic dataset for `--demo` and the tests |
@@ -74,7 +77,7 @@ Some rules keep it that way:
   place. A failure at any point leaves the original as it was, and a test proves it.
 - **What is on another computer stays there.** `RemotePath` can only be read. Work on such a dataset is
   done by `edit/worker.py` over there. If the two no longer understand each other after a change,
-  raise `PROTOCOL` in it.
+  raise `PROTOCOL` in it. One on the Hub is downloaded for that, and the work is done here.
 - **Viewing must work without LeRobot and PyTorch.** Import them only in `backends/`, inside
   functions.
 - **Type hints everywhere.** `mypy` runs in strict mode.

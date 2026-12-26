@@ -43,6 +43,12 @@ flowchart LR
 
 **Hugging Face の cache（`snapshots/` の下）にある dataset は，置き換えられません．** 「名前を付けて保存」を使ってください．
 
+## Hugging Face Hub にある dataset { #hub }
+
+[Hub から開いた](get-started.md#hub) dataset は置き換えられないので，「名前を付けて保存」を使います．先に dataset 全体を，LeRobot が download を置く場所に取ってきます．次からは download し直しません．そのあとは上と同じ流れで，手元の PC に保存します．
+
+保存先には，はじめ `~/.cache/huggingface/lerobot/<名前>_edited` が入っています．LeRobot が名前で探す場所なので，`--dataset.repo_id=<名前>_edited` ですぐに学習に使え，`lazylerobot --repo-id <名前>_edited` でまた開けます．Hub に置くには，保存したものを [upload](tools.md#upload) します．
+
 ## 切り落とした frame { #trimmed-frames }
 
 切り落とした部分は，保存した dataset に残りません．そのため，upload もされません．`_backup/` に移した元の dataset には残っています．

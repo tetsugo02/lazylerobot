@@ -41,6 +41,7 @@
 - **merge，split など**：公式の `lerobot-edit-dataset` の機能をすべて使えます．dataset の merge と split，feature の削除，動画の再 encode，画像から動画への変換，統計の再計算，upload ができます．
 - **安心して保存できる**：結果を LeRobot で読み込み，元の dataset と比べてから確定します．元の dataset は backup として残ります．
 - **SSH で快適**：手元の PC から，別の PC にある dataset を開けます．送るのは見ている episode だけで，保存は dataset がある PC で行います．SSH 先で起動した場合は，映像を回線の速さに合わせて調整します．
+- **Hub から直接開ける**：Hugging Face Hub にある dataset を，名前だけで開けます．読むのは見ている所だけなので，9万5千 episode の dataset でも数秒で開きます．download するのは保存するときです．
 
 ## 公式 tool との違い
 
@@ -57,10 +58,11 @@ LeRobot 0.7.1 の時点の比較です．web の visualizer では，印を付�
 
 ## Quick start
 
-Linux か macOS と，[uv](https://docs.astral.sh/uv/) が必要です．Python 3.12 以上がなければ，uv が用意します．まずは何も install せずに，小さな合成 dataset で試せます．
+Linux か macOS と，[uv](https://docs.astral.sh/uv/) が必要です．Python 3.12 以上がなければ，uv が用意します．まずは何も install せずに，小さな合成 dataset や，Hugging Face Hub にある LeRobot の team の dataset で試せます．
 
 ```bash
 uvx lazylerobot --demo
+uvx lazylerobot --repo-id lerobot/svla_so100_stacking
 ```
 
 保存に必要なもの（LeRobot と PyTorch．大きめです）も含めて install します．
@@ -72,7 +74,7 @@ lazylerobot path/to/dataset
 
 `path/to/dataset` には，`meta/` が入っている directory を指定します．dataset は v3.0 形式に限ります．見ることと，編集の印を付けることだけなら，`[lerobot]` は要りません．
 
-path を付けずに `lazylerobot` だけで起動すると，`cd`，`ls`，`pwd` と `tab` の補完で dataset を探してから開けます．ssh でつながる別の PC にある dataset も，`lazylerobot robot-pc:path/to/dataset` で開けます．
+path を付けずに `lazylerobot` だけで起動すると，`cd`，`ls`，`pwd` と `tab` の補完で dataset を探してから開けます．ssh でつながる別の PC にある dataset も，`lazylerobot robot-pc:path/to/dataset` で開けます．`--repo-id somebody/something` と付けると，Hub にある dataset や，LeRobot がその名前で手元に記録した dataset を開きます．
 
 ## キー操作
 

@@ -63,6 +63,16 @@ files come from a recorder, [a plugin](recorders.md) can keep them.
 
 **Datasets in the Hugging Face cache** under `snapshots/` cannot be replaced. Use *save as*.
 
+## Datasets on the Hugging Face Hub { #hub }
+
+A dataset that you have opened [from the Hub](get-started.md#hub) cannot be replaced, so use *save as*.
+The whole dataset is downloaded first, to where LeRobot keeps its own downloads, and is not downloaded
+again the next time. Then everything goes on as above, on your computer.
+
+The place that is suggested is `~/.cache/huggingface/lerobot/<name>_edited`. There LeRobot finds it by its
+name: `--dataset.repo_id=<name>_edited` trains with it, and `lazylerobot --repo-id <name>_edited` opens it
+again. To put it on the Hub, [upload](tools.md#upload) it.
+
 ## Trimmed frames { #trimmed-frames }
 
 What you trim is gone from the saved dataset, and so is not in what you upload. It is still in the

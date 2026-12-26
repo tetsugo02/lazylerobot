@@ -24,6 +24,8 @@ What all of them have in common:
 - **The result is checked** as when [saving](saving.md): it is loaded with LeRobot and compared with
   the original. *In place* keeps the original in `_backup/`.
 - **++escape++ cancels** the work until the result is put in place. Nothing is changed then.
+- **A dataset on the Hub is downloaded first**, as when [saving](saving.md#hub) it. Upload and *Remove
+  trimmed frames* are for the copy that you have saved.
 
 ## Merge { #merge }
 

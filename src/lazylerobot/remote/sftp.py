@@ -101,6 +101,9 @@ class Pending[T]:
 class Sftp:
     """Safe to use from several threads."""
 
+    block = 32768
+    """Bytes that are best asked for at a time. Every server sends at least this many."""
+
     def __init__(self, command: Sequence[str]) -> None:
         self.received = 0
         """How many bytes have arrived."""

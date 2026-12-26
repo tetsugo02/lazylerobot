@@ -235,6 +235,7 @@ class CurvePanel(TimelineWidget):
     def __init__(self, *, id: str | None = None) -> None:
         super().__init__(id=id)
         self._curves: Sequence[Curve] = ()
+        self._why_none = ""
         self._cells: tuple[tuple[int, int], npt.NDArray[np.int64], npt.NDArray[np.int64]] | None = (
             None
         )
@@ -245,8 +246,11 @@ class CurvePanel(TimelineWidget):
         legend = Region(0, 0, self.size.width, 1)  # it has the values at the playhead
         return [legend, *super().touched(old, new)]
 
-    def set_curves(self, curves: Sequence[Curve]) -> None:
+    def set_curves(
+        self, curves: Sequence[Curve], why_none: str = "no curves chosen: press c"
+    ) -> None:
         self._curves, self._cells, self._drawn = curves, None, None
+        self._why_none = why_none
         self.refresh()
 
     def _draw_cells(
@@ -271,7 +275,7 @@ class CurvePanel(TimelineWidget):
             style = self._styles[number % len(self._styles)]
             parts.append(Segment(f"━ {curve.label} {value:.4g}   ", style))
         if not parts:
-            parts = [Segment("no curves chosen: press c", CUT)]
+            parts = [Segment(self._why_none, CUT)]
         return Strip(parts).adjust_cell_length(width).simplify().apply_style(self.rich_style)
 
     def render_line(self, y: int) -> Strip:

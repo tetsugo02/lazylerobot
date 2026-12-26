@@ -7,7 +7,7 @@ import os
 import sys
 import tempfile
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -23,7 +23,9 @@ TRUE_COLOUR = ("ghostty", "kitty", "wezterm", "iterm", "foot", "alacritty")
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="lazylerobot", description="View and edit a LeRobot v3.0 dataset in the terminal."
+        prog="lazylerobot",
+        description="Clean up LeRobot datasets (v3.0) in the terminal: "
+        "watch, trim and delete bad episodes, even over SSH.",
     )
     parser.add_argument(
         "dataset",
@@ -31,6 +33,13 @@ def _parser() -> argparse.ArgumentParser:
         help="the directory that holds meta/, on another computer as HOST:PATH; "
         "without it, choose one in the program",
     )
+    parser.add_argument(
+        "--repo-id",
+        metavar="NAME",
+        help="open a dataset by its name on the Hugging Face Hub, such as lerobot/pusht; only what "
+        "you look at is fetched. One of that name that was recorded here comes first",
+    )
+    parser.add_argument("--repo_id", dest="repo_id", help=argparse.SUPPRESS)  # LeRobot has both
     parser.add_argument("--demo", action="store_true", help="open a small synthetic dataset")
     parser.add_argument(
         "--images",
@@ -50,24 +59,28 @@ def main(arguments: Sequence[str] | None = None) -> int:
         from lazylerobot.edit.worker import serve
 
         return serve()
-    if options.demo and options.dataset is not None:
-        parser.error("name a dataset or use --demo, not both")
+    if options.demo + (options.dataset is not None) + (options.repo_id is not None) > 1:
+        parser.error("use only one of these: a path, --repo-id, --demo")
     if options.demo:
         with tempfile.TemporaryDirectory(prefix="lazylerobot-") as folder:
             from lazylerobot import demo
 
             print("Making a synthetic dataset ...")
             return _run(demo.create(Path(folder) / "demo"), options.images)
-    return _run(options.dataset, options.images)
+    return _run(options.dataset, options.images, options.repo_id)
 
 
-def _run(target: str | Path | None, images: str) -> int:
+def _run(target: str | Path | None, images: str, repo_id: str | None = None) -> int:
     from lazylerobot.dataset.reader import Dataset, DatasetError
     from lazylerobot.media.terminal import detect
     from lazylerobot.remote.ssh import split_address
 
     address = split_address(target) if isinstance(target, str) else None
     try:
+        if repo_id is not None:
+            from lazylerobot.remote.hub import copy_here
+
+            target = copy_here(repo_id)
         dataset = Dataset.open(target) if target and address is None else None
     except (DatasetError, OSError) as error:
         print(f"lazylerobot: {error}", file=sys.stderr)
@@ -82,6 +95,8 @@ def _run(target: str | Path | None, images: str) -> int:
         os.environ["COLORTERM"] = "truecolor"
     if dataset is not None:
         return _show(dataset, terminal)[0]
+    if repo_id is not None:
+        return _from_hub(repo_id, terminal)
     if address is not None:
         return _there(*address, terminal)
     if terminal.remote:  # somebody has logged in here to use what is here
@@ -89,6 +104,23 @@ def _run(target: str | Path | None, images: str) -> int:
 
         return _choose(ThisComputer(), terminal)[0]
     return _choose_host(terminal)
+
+
+def _from_hub(repo_id: str, terminal: Terminal) -> int:
+    """A dataset that is on the Hugging Face Hub, and not on this computer."""
+    from lazylerobot.dataset.reader import DatasetError
+    from lazylerobot.remote.hub import Hub
+    from lazylerobot.remote.place import open_dataset
+
+    print(f"Opening {repo_id} on the Hugging Face Hub ... (ctrl+c: give up)", flush=True)
+    try:
+        with closing(Hub(repo_id)) as hub:
+            return _show(open_dataset(hub.root), terminal)[0]
+    except (DatasetError, OSError) as error:
+        print(f"lazylerobot: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
 
 
 @contextmanager

@@ -469,4 +469,4 @@ def test_the_command_line(folders: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert "needs a terminal" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main(["--demo", str(folders / "demo")])
-    assert "not both" in capsys.readouterr().err
+    assert "only one of these" in capsys.readouterr().err

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable, Mapping
 from functools import cached_property
 from pathlib import Path, PurePosixPath
@@ -17,7 +18,7 @@ from lazylerobot.edit import save as saving
 from lazylerobot.edit import trim
 from lazylerobot.edit.session import state_dir
 from lazylerobot.edit.worker import SaveError, Task
-from lazylerobot.remote.files import RemotePath
+from lazylerobot.remote.files import RemotePath, needs_download
 
 LOG = state_dir() / "save.log"
 QUESTIONS_LOG = state_dir() / "questions.log"
@@ -55,6 +56,8 @@ class Surroundings:
     """Those of a dataset on this computer. Each thing is found out when it is asked for."""
 
     host = ""
+    to_download = 0
+    """Bytes that have to be fetched before the work can begin."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -113,6 +116,10 @@ class Surroundings:
         """What the user means with a path."""
         return Path(text).expanduser().resolve()
 
+    def new_name(self, suffix: str) -> str:
+        """Where a dataset that is made from this one goes, unless the user wants it elsewhere."""
+        return f"{self.root}{suffix}"
+
 
 AT_ONCE = ("can_save", "is_replaceable", "backups", "size", "video_sizes", "codecs", "nearby")
 """What another computer is asked for in one go. It takes no longer than one of them."""
@@ -151,11 +158,54 @@ class OtherSurroundings(Surroundings):
         return found
 
     def path(self, text: str) -> Path:
-        home = PurePosixPath(self.root.files.sftp.real(".").result())
+        home = PurePosixPath(self.root.files.source.real(".").result())
         return self.root.with_segments(resolve(text, home, home)).resolve()
 
 
+class HubSurroundings(Surroundings):
+    """Those of a dataset on the Hugging Face Hub, which is downloaded to work on it: what
+    matters then is this computer. To be made in the background: the Hub is asked."""
+
+    root: RemotePath
+
+    def __init__(self, root: RemotePath) -> None:
+        super().__init__(root)
+        from lazylerobot.remote.hub import Hub, home
+
+        hub = root.files.source
+        assert isinstance(hub, Hub)
+        self._sizes = hub.sizes()
+        self._place = home() / hub.repo_id
+        self.to_download = self.size
+
+    @cached_property
+    def is_replaceable(self) -> bool:
+        return False
+
+    @cached_property
+    def size(self) -> int:
+        return sum(self._sizes.values())
+
+    @cached_property
+    def video_sizes(self) -> dict[str, int]:
+        sizes: Counter[str] = Counter()
+        for name, size in self._sizes.items():
+            if name.startswith("videos/") and name.endswith(".mp4"):
+                sizes[name.split("/")[1]] += size
+        return dict(sizes)
+
+    @cached_property
+    def nearby(self) -> dict[Path, dict[str, Any]]:
+        return {}
+
+    def new_name(self, suffix: str) -> str:
+        """Where LeRobot looks for a dataset of that name."""
+        return f"{self._place}{suffix}"
+
+
 def look_around(root: Path) -> Surroundings:
+    if needs_download(root):
+        return HubSurroundings(root)
     return OtherSurroundings(root) if isinstance(root, RemotePath) else Surroundings(root)
 
 

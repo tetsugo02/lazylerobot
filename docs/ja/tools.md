@@ -16,11 +16,12 @@
 
 episode の削除と task の変更（`delete_episodes`，`modify_tasks`）は，[編集](editing.md) の画面で行います．
 
-どの tool にも共通することが3つあります．
+どの tool にも共通することが4つあります．
 
 - **保存していない印は，先に反映します．** 反映したくないときは，先に取り消してください．
 - **結果を確認します．** [保存](saving.md) と同じように，LeRobot で読み込んで元と比べます．置き換える場合は，元の dataset を `_backup/` に残します．
 - **++escape++ で中止できます．** 結果を確定する直前までなら，何も変わりません．
+- **Hub にある dataset は，先に download します．** [保存](saving.md#hub) と同じです．upload と *Remove trimmed frames* は，保存したものに対して使います．
 
 ## merge { #merge }
 

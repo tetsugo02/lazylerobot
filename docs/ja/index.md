@@ -14,6 +14,7 @@ uvx lazylerobot --demo
 
 ## できること
 
+- **開く**：この PC にある dataset のほか，SSH 先の PC や Hugging Face Hub にあるものも開けます．
 - **見る**：episode のすべての camera を，関節の curve と同期して表示します．
 - **trim**：episode の最初と最後を切ります．encode し直すのは，切れ目の数 frame だけです．
 - **旗**：始まりや終わりが悪い episode に旗を付け，あとで1つずつ，またはまとめて切ります．

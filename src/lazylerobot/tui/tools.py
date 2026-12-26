@@ -34,7 +34,7 @@ from lazylerobot.edit.operations import OperationError
 from lazylerobot.edit.session import Side
 from lazylerobot.edit.surroundings import Surroundings, read_info
 from lazylerobot.edit.upload import Upload
-from lazylerobot.remote.files import address_of
+from lazylerobot.remote.files import address_of, needs_download
 from lazylerobot.tui.dialogs import STYLE
 
 
@@ -48,6 +48,14 @@ def duration(seconds: float) -> str:
 
 def megabytes(size: float) -> str:
     return f"{size / 1e9:.2f} GB" if size >= 1e9 else f"{size / 1e6:.1f} MB"
+
+
+def download_note(around: Surroundings) -> str:
+    """A line about what comes before the work; empty when the dataset is where that is done."""
+    if not around.to_download:
+        return ""
+    size = megabytes(around.to_download)
+    return f"\nAll of it ({size}) is downloaded first, unless it is here already."
 
 
 # --- the menu
@@ -65,6 +73,7 @@ def tools_for(dataset: Dataset) -> list[Tool]:
     kinds = {f.dtype for f in dataset.features.values() if f.is_visual}
     no_video = _unless("video" in kinds, "no video")
     several = _unless(len(dataset.episodes) > 1, "1 episode")
+    no_copy = _unless(not needs_download(dataset.root), "save a copy first")
     return [
         Tool("merge", "Merge with other datasets"),
         Tool("split", "Split into several datasets", several),
@@ -72,9 +81,9 @@ def tools_for(dataset: Dataset) -> list[Tool]:
         Tool("reencode", "Encode the videos again", no_video),
         Tool("convert", "Turn images into video", _unless(kinds == {"image"}, "no images")),
         Tool("stats", "Compute the statistics again"),
-        Tool("unused", "Remove trimmed frames from the videos", no_video),
+        Tool("unused", "Remove trimmed frames from the videos", no_video or no_copy),
         Tool("info", "About this dataset"),
-        Tool("upload", "Upload to the Hugging Face Hub"),
+        Tool("upload", "Upload to the Hugging Face Hub", no_copy),
     ]
 
 
@@ -167,8 +176,9 @@ class OperationDialog(ModalScreen[Order | None]):
             yield from self.fields()
             if self.CAN_REPLACE and self.around.is_replaceable:
                 yield Checkbox("replace this dataset (the original goes to _backup/)", id="replace")
-            root = self.dataset.root
-            yield self.row("write to", Input(f"{root}{self.SUFFIX}", id="target"))
+            yield self.row("write to", Input(self.around.new_name(self.SUFFIX), id="target"))
+            if note := download_note(self.around):
+                yield Static(note, markup=False)
             yield Static(id="outcome", markup=False)
             with Horizontal():
                 yield Button("Cancel", id="cancel")

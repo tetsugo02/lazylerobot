@@ -43,6 +43,12 @@ flowchart LR
 
 **Hugging Face 缓存中 `snapshots/` 下的数据集不能被替换。** 请使用“另存为”。
 
+## Hugging Face Hub 上的数据集 { #hub }
+
+[从 Hub 打开](get-started.md#hub)的数据集不能被替换，请使用“另存为”。lazylerobot 会先把整个数据集下载到 LeRobot 存放下载内容的位置，下次不会重复下载。之后的过程与上面相同，在你自己的电脑上进行。
+
+默认的保存位置是 `~/.cache/huggingface/lerobot/<名称>_edited`。LeRobot 会在这里按名称查找，所以可以直接用 `--dataset.repo_id=<名称>_edited` 训练，也可以用 `lazylerobot --repo-id <名称>_edited` 再次打开。要放到 Hub 上，请[上传](tools.md#upload)保存后的数据集。
+
 ## 被剪掉的帧 { #trimmed-frames }
 
 被剪掉的部分不会留在保存后的数据集中，因此也不会被上传。移到 `_backup/` 的原数据集中仍然有这些帧。

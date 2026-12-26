@@ -12,6 +12,12 @@ uvx lazylerobot --demo
 
 按 ++space++ 播放，拖动底部进度条的黄色端点进行裁剪，按 ++q++ 退出。退出后，合成数据集会被删除。
 
+也可以打开 [Hugging Face Hub](#hub) 上真实机器人的数据集：
+
+```bash
+uvx lazylerobot --repo-id lerobot/svla_so100_stacking
+```
+
 ## 安装 { #install-it }
 
 === "查看并保存"
@@ -67,6 +73,20 @@ lazylerobot
 
 看完一个数据集后，按 ++q++ 回到这个界面，可以打开另一个。按 ++ctrl+c++ 退出。如果用 `lazylerobot path/to/dataset` 启动，++q++ 也会直接退出。
 
+### 从 Hugging Face Hub 打开 { #hub }
+
+指定数据集在 Hub 上的名称：
+
+```bash
+lazylerobot --repo-id lerobot/svla_so100_stacking
+```
+
+只读取正在查看的 episode，并且只放在内存里。所以大型数据集也能很快打开，不会在硬盘上留下任何东西。标记会一直保留，直到有人上传新版本。[保存](saving.md#hub)时会下载整个数据集。
+
+如果 `~/.cache/huggingface/lerobot/` 中已有同名的数据集，就会打开那一个，这与 LeRobot 的做法相同。LeRobot 录制的数据集也在这里，所以可以用同样的方法打开自己的录制。新版 LeRobot 会在名称后加上日期和时间：`--repo-id me/my-dataset_20260131_120000`。
+
+要查看私有数据集，请先用 `hf auth login` 登录一次，或者设置 `HF_TOKEN`。如果数据集的页面要求接受使用条款，请先在页面上接受。镜像站可以用 `HF_ENDPOINT` 指定。
+
 ## 界面
 
 ![界面：左侧是 episode 列表，右侧是两个相机、曲线和进度条](images/screen.png)
@@ -84,6 +104,7 @@ episode 列表中的标记：`✂` 表示已裁剪，`✗` 表示将被删除，
 
 | 选项 | 作用 |
 |---|---|
+| `--repo-id NAME` | 用 [Hugging Face Hub](#hub) 上的名称打开数据集 |
 | `--demo` | 打开合成数据集，而不是你自己的数据集 |
 | `--images auto` | 根据终端自动决定（默认） |
 | `--images kitty` | 显示清晰画面，即使不确定终端是否支持 |

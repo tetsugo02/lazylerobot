@@ -1,7 +1,7 @@
 [project]
 name = "lazylerobot"
 version = "0.2.4"
-description = "View and edit LeRobot datasets in your terminal: video, joint curves, trimming."
+description = "Clean up LeRobot datasets in your terminal: watch, trim and delete bad episodes, even over SSH."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -21,6 +21,7 @@ classifiers = [
 ]
 dependencies = [
     "av>=15.0.0",
+    "huggingface-hub>=1.0",
     "numpy>=2.0.0",
     "pillow>=11.0.0",
     "pyarrow>=21.0.0",
@@ -77,7 +78,7 @@ packages = ["lazylerobot"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["pyarrow.*", "lerobot.*", "pandas.*", "huggingface_hub.*"]
+module = ["pyarrow.*", "lerobot.*", "pandas.*", "huggingface_hub.*", "tqdm.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

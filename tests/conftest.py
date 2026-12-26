@@ -4,16 +4,23 @@ import multiprocessing
 import os
 import shutil
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from far_hub import FarHub
 
 from lazylerobot import demo
 from lazylerobot.remote.place import OtherComputer
 from lazylerobot.remote.ssh import Connection
 
 LENGTHS = (40, 60, 30, 50)
+
+# LeRobot leaves a copy of the tables of each dataset that it opens in the cache of the user, and
+# the tests make hundreds of them. This has to be set before it is imported.
+_CACHE = tempfile.TemporaryDirectory(prefix="lazylerobot-tests-")
+os.environ["HF_DATASETS_CACHE"] = _CACHE.name
 
 # As in lazylerobot.edit.worker: a process that is forked while there are threads can hang, and
 # once in a while the tests did.
@@ -75,3 +82,29 @@ def place(far: Path) -> Iterator[OtherComputer]:
     connection = Connection("robot-pc")
     yield OtherComputer(connection)
     connection.close()
+
+
+# --- the Hugging Face Hub, which is on this computer, too
+
+
+@pytest.fixture
+def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FarHub]:
+    """A stand-in for it, on which nobody is logged in. LeRobot has no datasets here yet."""
+    far_hub = FarHub()
+    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HF_LEROBOT_HOME", str(tmp_path / "lerobot"))
+    # This process knows them already; the one that saves reads them again.
+    for name, value in {
+        "ENDPOINT": far_hub.endpoint,
+        "HF_TOKEN_PATH": str(tmp_path / "token"),
+    }.items():
+        monkeypatch.setattr(f"huggingface_hub.constants.{name}", value)
+        monkeypatch.setenv(name if name.startswith("HF_") else f"HF_{name}", value)
+    monkeypatch.setattr("lazylerobot.remote.hub.PAUSE", 0)
+    stand_in(tmp_path / "bin" / "ssh", f'touch "{tmp_path}/ssh-was-started"; false')
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"), prepend=os.pathsep)
+    yield far_hub
+    far_hub.close()
+    assert not far_hub.problems
+    assert not (tmp_path / "ssh-was-started").exists()  # the Hub is not reached that way

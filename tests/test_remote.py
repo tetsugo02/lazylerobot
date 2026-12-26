@@ -23,9 +23,9 @@ from lazylerobot.edit.session import EditSession
 from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.remote import files as remote_files
-from lazylerobot.remote.files import BLOCK, Files, Part, RemotePath
+from lazylerobot.remote.files import Files, Part, RemotePath
 from lazylerobot.remote.place import OtherComputer
-from lazylerobot.remote.sftp import ConnectionLost
+from lazylerobot.remote.sftp import ConnectionLost, Sftp
 from lazylerobot.remote.ssh import CannotConnect, Connection, hosts, split_address
 from lazylerobot.tui.app import LazyLeRobot
 from lazylerobot.tui.hosts import ChooseHost, fitting
@@ -38,6 +38,8 @@ SERVERS = (
     "/usr/libexec/openssh/sftp-server",
 )
 """Where OpenSSH puts the program that serves files."""
+
+BLOCK = Sftp.block
 
 
 @pytest.fixture(params=["small", "openssh"])
@@ -152,7 +154,7 @@ def test_a_path_that_is_not_here(far: Path, place: OtherComputer) -> None:
     assert path.read_text() == "over there" and path.is_file() and not path.is_dir()
     assert path.address == f"robot-pc:{far.resolve()}/a"
     assert not (path.parent / "b").exists()
-    with pytest.raises(TypeError, match="is on another computer"):
+    with pytest.raises(TypeError, match="is not on this computer"):
         open(path)
     with pytest.raises(TypeError):
         os.path.exists(path)
@@ -222,7 +224,7 @@ def test_losing_the_connection(far: Path, place: OtherComputer) -> None:
     path = RemotePath(place.home(), files=place.files) / "a"
     file = path.open()
     assert file.read(3)
-    place.files.sftp._process.kill()
+    place.files.source._process.kill()
     with pytest.raises(ConnectionLost, match="the connection is lost"):
         file.read()
     with pytest.raises(ConnectionLost):
@@ -332,9 +334,9 @@ def test_only_the_chosen_episode_is_sent(
         # The index, at the beginning or at the end, and the frame after the last one.
         beside = range(part.first - 2, part.last + 4)
         assert all(i < 3 or i > whole - 3 or i in beside for i in extra), extra
-    arrived = place.files.sftp.received
+    arrived = place.files.source.received
     show(dataset, [1], stay=0.2)
-    assert place.files.sftp.received == arrived  # and it is not sent again
+    assert place.files.source.received == arrived  # and it is not sent again
 
 
 def test_episodes_that_are_passed_by(
@@ -342,10 +344,10 @@ def test_episodes_that_are_passed_by(
 ) -> None:
     (far / "long").symlink_to(long)
     dataset = place.open(place.home() / "long")
-    before = place.files.sftp.received
+    before = place.files.source.received
     show(dataset, [0, 1, 2], stay=0)
     whole = sum(p.stat().st_size for p in long.glob("videos/**/*.mp4"))
-    assert place.files.sftp.received - before < whole / 3
+    assert place.files.source.received - before < whole / 3
 
 
 def test_fetching_ahead_can_be_called_off(far: Path, place: OtherComputer) -> None:

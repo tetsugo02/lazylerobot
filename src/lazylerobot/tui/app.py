@@ -35,7 +35,7 @@ from lazylerobot.media.kitty import through_tmux
 from lazylerobot.media.pacing import SHARP, Pacer
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.plugins import labels_of
-from lazylerobot.remote.files import RemotePath, address_of
+from lazylerobot.remote.files import RemotePath, address_of, connection_of
 from lazylerobot.remote.place import open_dataset
 from lazylerobot.tui.background import in_background
 from lazylerobot.tui.dialogs import (
@@ -55,6 +55,7 @@ from lazylerobot.tui.tools import (
     ToolMenu,
     UploadDialog,
     describe,
+    download_note,
     megabytes,
     tools_for,
 )
@@ -89,6 +90,8 @@ SETTLE = 0.15
 when that takes long, since whatever comes next has to wait for it."""
 LONGEST_SETTLE = 0.5
 
+
+NO_CURVES = "the curves cannot be read"
 
 FLAG = "bold magenta"
 LABEL = "bold cyan"
@@ -236,7 +239,7 @@ class LazyLeRobot(App[None]):
 
     @property
     def host(self) -> str:
-        """The computer that the dataset is on; empty for this one."""
+        """What messages call the place that has the dataset; empty for this computer."""
         root = self.dataset.root
         return root.files.host if isinstance(root, RemotePath) else ""
 
@@ -336,7 +339,8 @@ class LazyLeRobot(App[None]):
 
     def _load_curves(self) -> None:
         if self.host:
-            self.curves.set_curves([])  # those of the last episode would be wrong
+            # Those of the last episode would be wrong.
+            self.curves.set_curves([], "getting the curves ...")
             self._fetch_curves()
             return
         episode = self.dataset.episodes[self.episode]
@@ -344,13 +348,13 @@ class LazyLeRobot(App[None]):
             columns = self.dataset.read_columns(episode, [c.feature for c in self.chosen])
         except (DatasetError, OSError) as error:
             self.notify(str(error), severity="error")
-            self.curves.set_curves([])
+            self.curves.set_curves([], NO_CURVES)
         else:
             self._show_curves(columns)
 
     @work(exclusive=True, group="curves")
     async def _fetch_curves(self) -> None:
-        """Those of an episode on another computer, unless it is only passed by."""
+        """Those of an episode that is not on this computer, unless it is only passed by."""
         await asyncio.sleep(SETTLE)
         dataset, episode = self.dataset, self.dataset.episodes[self.episode]
         keys = [channel.feature for channel in self.chosen]
@@ -358,6 +362,7 @@ class LazyLeRobot(App[None]):
             columns = await in_background(partial(dataset.read_columns, episode, keys))
         except (DatasetError, OSError) as error:
             self.notify(str(error), severity="error")
+            self.curves.set_curves([], NO_CURVES)
         else:
             self._show_curves(columns)
 
@@ -762,8 +767,8 @@ class LazyLeRobot(App[None]):
         return ", ".join(f"{n} {what}" for what, n in counts.items() if n)
 
     async def _look_around(self) -> Surroundings | None:
-        """What is known of the computer that has the dataset. If that is another one and does
-        not say, the user is told why."""
+        """What is known of the computer that has the dataset. If that has to be asked for, and
+        there is no answer, the user is told why."""
         if not self.host:
             return Surroundings(self.dataset.root)
         if self._around is None:
@@ -812,18 +817,18 @@ class LazyLeRobot(App[None]):
 
     @work
     async def action_save_as(self) -> None:
-        if not self._has_marks() or await self._where_to_save() is None:
+        if not self._has_marks() or (around := await self._where_to_save()) is None:
             return
         root = self.dataset.root
-        where = f" on {self.host}" if self.host else ""
+        where = f" on {around.host}" if around.host else ""
         answer = await self.push_screen_wait(
             TextDialog(
-                f"Save as{where} ({self._summary()}){self._notes()}",
-                f"{root.parent / root.name}_edited",
+                f"Save as{where} ({self._summary()}){self._notes()}{download_note(around)}",
+                around.new_name("_edited"),
             )
         )
         if answer is not None:
-            self._save(root.with_segments(answer) if self.host else Path(answer).expanduser())
+            self._save(root.with_segments(answer) if around.host else Path(answer).expanduser())
 
     def _save(self, target: Path | None, operation: Operation | None = None) -> None:
         edits = dict(self.session.edits)
@@ -882,7 +887,7 @@ class LazyLeRobot(App[None]):
             self.push_screen(MessageDialog(f"Not saved. The dataset is as it was.\n\n{error}"))
 
     async def _reopen(self, path: Path) -> Dataset:
-        """What has been saved. From another computer it has to be fetched first."""
+        """What has been saved. If it is not on this computer, it takes a while."""
         if not self.host:
             return Dataset.open(path)
         dialog = ProgressDialog(f"Opening {address_of(path)}", lambda: False)
@@ -931,7 +936,8 @@ class LazyLeRobot(App[None]):
 
     @property
     def _log_name(self) -> str:
-        return f"{LOG.name} on {self.host}" if self.host else str(LOG)
+        there = connection_of(self.dataset.root)
+        return str(LOG) if there is None else f"{LOG.name} on {there.host}"
 
     def show_dataset(
         self,

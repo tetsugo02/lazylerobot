@@ -14,6 +14,12 @@ uvx lazylerobot --demo
 Press ++space++ to play, drag the yellow ends of the bar at the bottom to trim, and press ++q++ to
 quit. The synthetic dataset is deleted when you quit.
 
+This opens a real one, which is on the [Hugging Face Hub](#hub):
+
+```bash
+uvx lazylerobot --repo-id lerobot/svla_so100_stacking
+```
+
 ## Install it
 
 === "View and save"
@@ -78,6 +84,25 @@ commands, so you cannot change or delete anything here.
 When you have seen enough of a dataset, ++q++ brings you back here to open another one, and ++esc++
 from here to the choice of a computer. ++ctrl+c++ quits. After `lazylerobot path/to/dataset`, ++q++ quits as well.
 
+### From the Hugging Face Hub { #hub }
+
+Give the name that the dataset has there:
+
+```bash
+lazylerobot --repo-id lerobot/svla_so100_stacking
+```
+
+Only the episodes you look at are fetched, and they are kept in memory only. So large datasets open
+quickly, too, and leave nothing on your disk. Your marks are remembered until somebody uploads a new
+version. When you [save](saving.md#hub), the whole dataset is downloaded.
+
+If there is a dataset of that name in `~/.cache/huggingface/lerobot/`, that one is opened instead. LeRobot
+does the same. It also records to there, so you can open your own recordings in this way. Recent versions
+add the date and the time to the name: `--repo-id me/my-dataset_20260131_120000`.
+
+To see a private dataset, log in once with `hf auth login`, or set `HF_TOKEN`. If the page of a dataset
+asks you to accept its terms, do that first. For a mirror of the Hub, set `HF_ENDPOINT` to its address.
+
 ## The screen
 
 ![The screen: episodes on the left, two cameras, the curves and the bar](images/screen.png)
@@ -96,6 +121,7 @@ Marks in the list of episodes: `✂` trimmed, `✗` to be deleted, `✎` other t
 
 | Option | |
 |---|---|
+| `--repo-id NAME` | open a dataset by its name on the [Hugging Face Hub](#hub) |
 | `--demo` | open a synthetic dataset instead of your own |
 | `--images auto` | decide by the terminal (the default) |
 | `--images kitty` | sharp pictures, also in a terminal that is not known to show them |

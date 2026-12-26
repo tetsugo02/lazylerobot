@@ -1,4 +1,4 @@
-"""Files on another computer. They are read in parts, and each part only once.
+"""Files that are not on this computer. They are read in parts, and each part only once.
 
 What has arrived is kept in memory and never written to a disk. A dataset can be opened with
 a ``RemotePath`` as with any other path.
@@ -16,23 +16,61 @@ from collections.abc import Callable, Generator, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeGuard
 
-from lazylerobot.remote.sftp import Attributes, Pending
+from lazylerobot.remote.sftp import Attributes
 from lazylerobot.remote.ssh import Connection
 
-BLOCK = 32768
-"""Bytes that are asked for at a time. Every server sends at least this many."""
+if TYPE_CHECKING:
+    from lazylerobot.remote.hub import Hub
 
 MOST = 256 << 20
 """Bytes that are kept. Those that have not been used for longest go first."""
 
 MOST_OPEN = 64
-"""Files that are open at a time on the other computer."""
+"""Files that are open at a time where they come from."""
+
+LARGE = 8 << 20
+"""Bytes from which on a file is not fetched as a whole only because some of it is needed."""
+
+AHEAD = 8
+"""Blocks that are asked for at a time, at most, for somebody who reads a long piece."""
 
 QUEUE = 0.1
 """Seconds of data that may be under way for what is fetched ahead. Whatever is needed at once
 has to wait for that long."""
+
+
+class Later[T](Protocol):
+    """Something that has been asked for. The answer may take a while."""
+
+    def result(self) -> T:
+        """Can be asked for again and again."""
+        ...
+
+
+class Source(Protocol):
+    """What files are read from. Much can be asked at a time. Paths are absolute, and one that
+    is not there raises OSError as usual."""
+
+    block: int
+    """Bytes that are best asked for at a time."""
+
+    def real(self, path: str) -> Later[str]: ...
+
+    def stat(self, path: str) -> Later[Attributes]: ...
+
+    def folder(self, path: str) -> dict[str, Attributes]: ...
+
+    def open(self, path: str) -> Later[bytes]:
+        """A handle, with which the file can be read."""
+        ...
+
+    def read(self, handle: bytes, start: int, size: int) -> Later[bytes]:
+        """Can be less than asked for."""
+        ...
+
+    def release(self, handle: bytes) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -47,14 +85,21 @@ class Part:
 class Files:
     """Safe to use from several threads."""
 
-    def __init__(self, connection: Connection, most: int = MOST) -> None:
-        self.connection = connection
-        self.sftp, self.host = connection.sftp, connection.host
+    def __init__(self, origin: Connection | Hub, most: int = MOST) -> None:
+        self.source: Source
+        self.connection: Connection | None
+        """To the computer with the files, if work on them can be done over there."""
+        if isinstance(origin, Connection):
+            self.source, self.connection, self.version = origin.sftp, origin, ""
+        else:
+            self.source, self.connection, self.version = origin, None, f"@{origin.commit}"
+        self.host, self.prefix = origin.host, origin.prefix
+        self.block_size = self.source.block
         self._most = most
         self._lock = threading.RLock()
-        self._attributes: dict[str, Pending[Attributes]] = {}
-        self._handles: OrderedDict[str, Pending[bytes]] = OrderedDict()
-        self._blocks: OrderedDict[tuple[str, int], Pending[bytes]] = OrderedDict()
+        self._attributes: dict[str, Later[Attributes]] = {}
+        self._handles: OrderedDict[str, Later[bytes]] = OrderedDict()
+        self._blocks: OrderedDict[tuple[str, int], Later[bytes]] = OrderedDict()
         self._ahead: list[tuple[str, int]] = []
         """What is still to be fetched, the last one first."""
         self._find: Callable[[], Sequence[Part]] | None = None
@@ -65,34 +110,34 @@ class Files:
 
     # --- one file
 
-    def attributes(self, path: str) -> Pending[Attributes]:
+    def attributes(self, path: str) -> Later[Attributes]:
         with self._lock:
             if path not in self._attributes:
-                self._attributes[path] = self.sftp.stat(path)
+                self._attributes[path] = self.source.stat(path)
             return self._attributes[path]
 
     def prepare(self, path: str) -> None:
         """Open a file that will be read."""
         self._handle(path)
 
-    def _handle(self, path: str) -> Pending[bytes]:
+    def _handle(self, path: str) -> Later[bytes]:
         with self._lock:
             if path not in self._handles:
-                self._handles[path] = self.sftp.open(path)
+                self._handles[path] = self.source.open(path)
                 if len(self._handles) > MOST_OPEN:
                     # What has been asked with it is answered first: they keep their order.
                     self._release(self._handles.popitem(last=False)[1])
             self._handles.move_to_end(path)
             return self._handles[path]
 
-    def _release(self, pending: Pending[bytes]) -> None:
+    def _release(self, pending: Later[bytes]) -> None:
         with contextlib.suppress(OSError):  # it could not be opened: who wanted to read it knows
-            self.sftp.release(pending.result())
+            self.source.release(pending.result())
 
     def ask(self, path: str, first: int, last: int) -> None:
         """Ask for some blocks, unless they are here or on their way."""
-        size = self.attributes(path).result().size
-        blocks = range(first, min(last, (size - 1) // BLOCK) + 1)
+        step, size = self.block_size, self.attributes(path).result().size
+        blocks = range(first, min(last, (size - 1) // step) + 1)
         with self._lock:
             missing = [i for i in blocks if (path, i) not in self._blocks]
         if not missing:
@@ -102,25 +147,26 @@ class Files:
             handle = self._handle(path).result()  # and see that it is still open
             for i in missing:
                 if (path, i) not in self._blocks:
-                    self._blocks[path, i] = self.sftp.read(handle, i * BLOCK, BLOCK)
-            while len(self._blocks) * BLOCK > self._most:
+                    self._blocks[path, i] = self.source.read(handle, i * step, step)
+            while len(self._blocks) * step > self._most:
                 self._blocks.popitem(last=False)
 
     def block(self, path: str, i: int, ahead: int = 0) -> bytes:
         """One block; those after it are asked for as well, since they are often next."""
         self.ask(path, i, i + ahead)
+        step = self.block_size
         with self._lock:
             pending = self._blocks.get((path, i))
             if pending is None:  # it had to go at once: there is very little room
                 handle = self._handle(path).result()
-                pending = self.sftp.read(handle, i * BLOCK, BLOCK)
+                pending = self.source.read(handle, i * step, step)
             else:
                 self._blocks.move_to_end((path, i))
         data = pending.result()
-        whole = min(BLOCK, self.attributes(path).result().size - i * BLOCK)
+        whole = min(step, self.attributes(path).result().size - i * step)
         while len(data) < whole:  # a server may send less than it was asked for
             handle = self._handle(path).result()
-            rest = self.sftp.read(handle, i * BLOCK + len(data), whole - len(data)).result()
+            rest = self.source.read(handle, i * step + len(data), whole - len(data)).result()
             if not rest:
                 raise EOFError(f"{path} has become shorter")
             data += rest
@@ -143,13 +189,16 @@ class Files:
     # --- many at a time
 
     def warm(self, paths: Sequence[str]) -> None:
-        """Ask for whole files at once. Each alone would take several ways there and back."""
+        """Ask for whole files at once. Each alone would take several ways there and back.
+        Of a large one, only the end: there it says where in it something is."""
         for start in range(0, len(paths), MOST_OPEN):
             some = paths[start : start + MOST_OPEN]
             for path in some:
                 self.attributes(path), self._handle(path)
             for path in some:
-                self.ask(path, 0, self.attributes(path).result().size // BLOCK)
+                size = self.attributes(path).result().size
+                last = max(0, size - 1) // self.block_size
+                self.ask(path, last if size > LARGE else 0, last)
 
     def fetch(self, find: Callable[[], Sequence[Part]] | None) -> None:
         """Get some parts in the background, side by side, instead of what was to be fetched
@@ -178,7 +227,7 @@ class Files:
                 self._ahead = [(path, i) for _, path, i in sorted(order, reverse=True)]
 
     def _fetch(self) -> None:
-        under_way: deque[tuple[Pending[bytes], float]] = deque()
+        under_way: deque[tuple[Later[bytes], float]] = deque()
         window, began, arrived, way = 4, time.monotonic(), 0, float("inf")
         try:
             while True:
@@ -222,8 +271,10 @@ class Reader(io.RawIOBase):
         count = min(len(buffer), self._size - self._at)
         if count <= 0:
             return 0
-        block = self._files.block(self._path, self._at // BLOCK, ahead=1)
-        data = block[self._at % BLOCK :][:count]
+        step = self._files.block_size
+        first, last = self._at // step, (self._at + count - 1) // step
+        block = self._files.block(self._path, first, ahead=max(1, min(AHEAD, last - first)))
+        data = block[self._at % step :][:count]
         buffer[: len(data)] = data
         self._at += len(data)
         return len(data)
@@ -259,7 +310,7 @@ else:
 
 
 class RemotePath(_Path):
-    """A path on another computer, with what is needed to read a dataset."""
+    """A path that is not on this computer, with what is needed to read a dataset."""
 
     def __init__(self, *segments: str | PurePosixPath, files: Files) -> None:
         super().__init__(*segments)
@@ -270,11 +321,11 @@ class RemotePath(_Path):
 
     def __fspath__(self) -> str:
         # Without this, ``open(path)`` would open the file of that name on this computer.
-        raise TypeError(f"{self.address} is on another computer")
+        raise TypeError(f"{self.address} is not on this computer")
 
     @property
     def address(self) -> str:
-        return f"{self.files.host}:{self}"
+        return f"{self.files.prefix}{self}"
 
     def _attributes(self) -> Attributes | None:
         try:
@@ -298,7 +349,7 @@ class RemotePath(_Path):
         return Status(found.size, found.changed * 1_000_000_000)
 
     def open(self, *_: Any, **__: Any) -> Any:
-        return io.BufferedReader(Reader(self.files, str(self)), BLOCK)
+        return io.BufferedReader(Reader(self.files, str(self)), self.files.block_size)
 
     def read_bytes(self) -> bytes:
         with self.open() as file:
@@ -309,10 +360,10 @@ class RemotePath(_Path):
         return self.read_bytes().decode()
 
     def resolve(self, strict: bool = False) -> RemotePath:
-        return self.with_segments(self.files.sftp.real(str(self)).result())
+        return self.with_segments(self.files.source.real(str(self)).result())
 
     def iterdir(self) -> Generator[RemotePath, None, None]:
-        for name in sorted(self.files.sftp.folder(str(self))):
+        for name in sorted(self.files.source.folder(str(self))):
             yield self / name
 
     def glob(self, pattern: str, **options: Any) -> Generator[RemotePath, None, None]:
@@ -337,3 +388,19 @@ def readable(path: Path) -> Any:
 def address_of(path: Path) -> str:
     """A name for a path that says also on which computer it is."""
     return path.address if isinstance(path, RemotePath) else str(path)
+
+
+def connection_of(path: Path) -> Connection | None:
+    """To the computer on which the work on a dataset is done, if that is not this one. One that
+    is on the Hub is downloaded for that, and the work is done here."""
+    return path.files.connection if isinstance(path, RemotePath) else None
+
+
+def needs_download(path: Path) -> TypeGuard[RemotePath]:
+    """Whether a dataset has to be fetched before the work on it can begin."""
+    return isinstance(path, RemotePath) and path.files.connection is None
+
+
+def told(path: Path) -> str:
+    """How the process that does the work is told where the dataset is."""
+    return f"{path.address}{path.files.version}" if needs_download(path) else str(path)
