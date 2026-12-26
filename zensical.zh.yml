@@ -1,5 +1,5 @@
 INHERIT: docs/base.yml
-site_description: 在终端里查看和裁剪 LeRobot 数据集
+site_description: 在终端里整理 LeRobot 数据集：边看边裁剪，删掉录坏的 episode，通过 SSH 也能用
 docs_dir: docs/zh
 site_dir: site/zh
 site_url: https://tetsugo02.github.io/lazylerobot/zh/

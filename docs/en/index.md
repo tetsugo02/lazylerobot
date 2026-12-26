@@ -1,6 +1,7 @@
 # lazylerobot
 
-**View and trim [LeRobot](https://github.com/huggingface/lerobot) datasets in your terminal.**
+**Clean up [LeRobot](https://github.com/huggingface/lerobot) datasets in your terminal: watch, trim and delete bad
+episodes, even over SSH.**
 
 Watch every camera next to the joint curves, drag the ends of an episode to trim it, delete the
 takes that went wrong, and save. There is no browser, no server and no port to forward: it works

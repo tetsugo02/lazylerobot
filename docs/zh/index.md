@@ -1,6 +1,6 @@
 # lazylerobot
 
-**在终端里查看和裁剪 [LeRobot](https://github.com/huggingface/lerobot) 数据集。**
+**在终端里整理 [LeRobot](https://github.com/huggingface/lerobot) 数据集：边看边裁剪，删掉录坏的 episode，通过 SSH 也能用。**
 
 一边播放所有相机的画面，一边对照关节曲线；拖动 episode 的两端进行裁剪，删掉失败的录制，然后保存。不需要浏览器，不需要服务器，也不用转发端口：在本机和通过 SSH 使用，体验完全一样。
 

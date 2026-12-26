@@ -1,5 +1,5 @@
 INHERIT: docs/base.yml
-site_description: LeRobot の dataset を terminal の中で見て trim する
+site_description: LeRobot の dataset を terminal の中で整理する．映像を見ながら trim し，失敗した episode を消せる．SSH 越しでも使える
 docs_dir: docs/ja
 site_dir: site/ja
 site_url: https://tetsugo02.github.io/lazylerobot/ja/

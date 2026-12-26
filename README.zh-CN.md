@@ -5,7 +5,8 @@
 <h1 align="center">lazylerobot</h1>
 
 <p align="center">
-  在终端里查看和裁剪 <a href="https://github.com/huggingface/lerobot">LeRobot</a> 数据集。
+  在终端里整理 <a href="https://github.com/huggingface/lerobot">LeRobot</a> 数据集：<br>
+  边看边裁剪，删掉录坏的 episode，通过 SSH 也能用。
 </p>
 
 <p align="center">
@@ -38,6 +39,19 @@
 - **合并、拆分等**：支持官方 `lerobot-edit-dataset` 的全部功能：合并和拆分数据集、删除特征、重新编码视频、把图像转换为视频、重新计算统计信息、上传。
 - **放心保存**：保存结果会先用 LeRobot 加载，并与原数据集比对，确认无误才会生效；原数据集会作为备份保留。
 - **为 SSH 而设计**：可以在自己的电脑上打开另一台电脑里的数据集，只传输正在查看的 episode，保存则在那台电脑上进行。也可以在那台电脑上启动，画面会随连接速度自动调整。
+
+## 与官方工具的区别
+
+LeRobot 自带了处理数据集的工具。lazylerobot 让你在同一个界面里边看边改：
+
+| | 观看画面 | 删除 | 边看边裁剪 | 通过 SSH |
+|---|---|---|---|---|
+| [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ 每次启动只看一个 episode | – | – | 需要开放端口，或复制文件 |
+| [网页版 visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ Hub 上的数据集 | 只做标记 | – | – |
+| [`lerobot-edit-dataset`](https://huggingface.co/docs/lerobot/using_dataset_tools) | – | ✓ 按编号指定 | – | ✓ |
+| **lazylerobot** | ✓ | ✓ | ✓ | ✓ |
+
+以上是 LeRobot 0.7.1 时的情况。网页版 visualizer 会给出删除已标记 episode 的命令，需要自己运行。有些事更适合用官方工具：网页版 visualizer 可以用 3D 回放机器人并分析动作，`lerobot-edit-dataset` 适合在脚本中批量处理。lazylerobot 删除 episode 时，用的也是 LeRobot 自己的函数。
 
 ## 快速开始
 
