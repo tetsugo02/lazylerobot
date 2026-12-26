@@ -14,6 +14,8 @@ import numpy.typing as npt
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from lazylerobot.remote.files import RemotePath, readable
+
 FloatArray = npt.NDArray[np.float64]
 
 INFO = "meta/info.json"
@@ -113,7 +115,8 @@ class Dataset:
 
     @classmethod
     def open(cls, root: str | Path) -> Dataset:
-        path = Path(root).expanduser().resolve()
+        path = root if isinstance(root, RemotePath) else Path(root).expanduser()
+        path = path.resolve()
         info_path = path / INFO
         if not info_path.is_file():
             raise DatasetError(f"{path} is not a LeRobot dataset (no {INFO})")
@@ -151,7 +154,7 @@ class Dataset:
         path = root / TASKS
         if not path.is_file():
             return []
-        rows = pq.read_table(path).to_pylist()
+        rows = pq.read_table(readable(path)).to_pylist()
         rows.sort(key=lambda row: row["task_index"])
         # LeRobot stores the text as the pandas index, whose column name has varied.
         text = next((k for k in (rows[0] if rows else {}) if k != "task_index"), None)
@@ -166,7 +169,7 @@ class Dataset:
         rows: list[dict[str, Any]] = []
         is_complete = True
         for path in sorted((root / EPISODES_DIR).glob("*/*.parquet")):
-            with pq.ParquetFile(path) as file:  # opened once: the statistics make it slow
+            with pq.ParquetFile(readable(path)) as file:  # opened once: the statistics make it slow
                 wanted = [n for n in file.schema_arrow.names if not n.startswith("stats/")]
                 rows.extend(file.read(columns=wanted).to_pylist())
             is_complete = is_complete and EPISODE_COLUMNS <= set(wanted)
@@ -210,7 +213,7 @@ class Dataset:
         tasks = Dataset._read_tasks(root)
         found: dict[int, str] = {}
         for path in sorted((root / "data").glob("*/*.parquet")):
-            table = pq.read_table(path, columns=["episode_index", "task_index"])
+            table = pq.read_table(readable(path), columns=["episode_index", "task_index"])
             episodes, numbers = (column.to_pylist() for column in table.columns)
             for index, task in dict(zip(episodes, numbers, strict=True)).items():
                 found[index] = tasks[task] if task < len(tasks) else ""
@@ -263,7 +266,7 @@ class Dataset:
         if not keys:
             return {}
         table = pq.read_table(
-            episode.data_path,
+            readable(episode.data_path),
             columns=[*keys, "frame_index"],
             filters=[("episode_index", "=", episode.index)],
         ).sort_by("frame_index")
@@ -282,7 +285,7 @@ class Dataset:
     def read_encoded_images(self, episode: Episode, key: str) -> EncodedImages:
         """The encoded pictures of a camera stored as images rather than video."""
         table = pq.read_table(
-            episode.data_path,
+            readable(episode.data_path),
             columns=[key, "frame_index"],
             filters=[("episode_index", "=", episode.index)],
         )

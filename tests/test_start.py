@@ -18,7 +18,7 @@ from textual.pilot import Pilot
 from textual.widgets import OptionList
 
 from lazylerobot import cli
-from lazylerobot.dataset.places import Folder, ThisComputer
+from lazylerobot.dataset.places import Folder, ThisComputer, resolve
 from lazylerobot.dataset.reader import INFO, Dataset
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.tui.app import LazyLeRobot
@@ -29,7 +29,6 @@ from lazylerobot.tui.start import (
     ChooseDataset,
     Line,
     matching,
-    resolve,
     shared_beginning,
     shortened,
     split,
@@ -460,7 +459,7 @@ def test_one_dataset_after_the_other(
 
     monkeypatch.setattr(ChooseDataset, "run", choose)
     monkeypatch.setattr(LazyLeRobot, "run", show)
-    assert cli._choose(Terminal("blocks")) == 0
+    assert cli._choose(ThisComputer(), Terminal("blocks")) == (0, False)
     assert began == [PurePosixPath(p) for p in ("/start", link, folders / "x")]
     assert capsys.readouterr().out == "<forget demo><forget demo-2>"
 

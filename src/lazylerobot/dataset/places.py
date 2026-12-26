@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Protocol
@@ -17,9 +18,16 @@ class Folder:
 
 
 class Place(Protocol):
-    """Somewhere with folders. All paths are absolute. Each call can take long."""
+    """A computer with folders. All paths are absolute. Each call can take long."""
+
+    name: str
+    """How ssh knows it; empty for the computer on which the program runs."""
 
     def home(self) -> PurePosixPath: ...
+
+    def here(self) -> PurePosixPath:
+        """Where to begin to look around."""
+        ...
 
     def folders(self, path: PurePosixPath) -> list[Folder]:
         """The folders in a folder, by name. Raises OSError when it cannot be read."""
@@ -33,6 +41,8 @@ class Place(Protocol):
 
 
 class ThisComputer:
+    name = ""
+
     def home(self) -> PurePosixPath:
         return PurePosixPath(Path.home())
 
@@ -59,6 +69,12 @@ class ThisComputer:
 
     def open(self, path: PurePosixPath) -> Dataset:
         return Dataset.open(Path(path))
+
+
+def resolve(path: str, here: PurePosixPath, home: PurePosixPath) -> PurePosixPath:
+    """Where a path leads. As in a shell, ``..`` leads back out of a link by which one came."""
+    full = home / path[2:] if path == "~" or path.startswith("~/") else here / path
+    return PurePosixPath("/" + posixpath.normpath(full).lstrip("/"))
 
 
 def _leads_to_folder(entry: os.DirEntry[str]) -> bool:

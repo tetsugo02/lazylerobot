@@ -25,7 +25,7 @@ class Upload:
 
 class UploadTask:
     def __init__(self, root: Path, upload: Upload, log: Path) -> None:
-        self._task = Task("upload", {"root": str(root), **asdict(upload)}, log)
+        self._task = Task("upload", root, asdict(upload), log)
 
     def cancel(self) -> bool:
         return self._task.cancel()

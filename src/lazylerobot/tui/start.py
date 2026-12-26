@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import posixpath
 import re
-import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import PurePosixPath
@@ -23,8 +21,9 @@ from textual.events import Key
 from textual.widgets import Footer, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
-from lazylerobot.dataset.places import Folder, Place
+from lazylerobot.dataset.places import Folder, Place, resolve
 from lazylerobot.dataset.reader import Dataset, DatasetError
+from lazylerobot.tui.background import in_background
 
 COMMANDS = ("cd", "ls", "pwd")
 """All there is. Nothing is handed to a shell."""
@@ -35,6 +34,21 @@ MOST = 500
 """Folders that are shown at a time."""
 
 LONGEST_PROMPT = 40
+
+CSS = """
+#said {
+    height: auto; max-height: 50%; padding: 0 1; background: $background;
+    overflow-x: hidden; scrollbar-size: 0 0;
+}
+#problem { height: auto; padding: 0 1; }
+#line { height: 1; padding: 0 1; }
+#prompt { width: auto; color: $accent; }
+PathLine { width: 1fr; background: $background; }
+#choices {
+    height: 1fr; border: none; padding: 0 1; background: $background;
+    text-wrap: nowrap; text-overflow: ellipsis;
+}
+"""
 
 
 # --- what is written
@@ -74,12 +88,6 @@ def split(path: str) -> tuple[str, str]:
     return path[:at], path[at:]
 
 
-def resolve(path: str, here: PurePosixPath, home: PurePosixPath) -> PurePosixPath:
-    """Where a path leads. As in a shell, ``..`` leads back out of a link by which one came."""
-    full = home / path[2:] if path == "~" or path.startswith("~/") else here / path
-    return PurePosixPath("/" + posixpath.normpath(full).lstrip("/"))
-
-
 def matching(folders: Sequence[Folder], name: str) -> list[Folder]:
     """The folders whose name begins like this. Capital letters only count if they help."""
     if not name.startswith("."):
@@ -109,28 +117,6 @@ def shortened(path: PurePosixPath, home: PurePosixPath) -> str:
 # --- the screen
 
 
-async def in_background[T](call: Callable[[], T]) -> T:
-    """Like ``asyncio.to_thread``, but the program can end before the call does: a folder
-    that is on another computer may never answer."""
-    loop = asyncio.get_running_loop()
-    future: asyncio.Future[T] = loop.create_future()
-
-    def deliver(put: Callable[[], None]) -> None:
-        if not future.done():  # nobody may be waiting any more
-            put()
-
-    def run() -> None:
-        try:
-            put = partial(future.set_result, call())
-        except Exception as error:
-            put = partial(future.set_exception, error)
-        if not loop.is_closed():
-            loop.call_soon_threadsafe(deliver, put)
-
-    threading.Thread(target=run, daemon=True).start()
-    return await future
-
-
 class PathLine(Input):
     """Handles its keys itself. The bindings only show them: Textual looks for a binding
     after the key has gone all the way up, and by then letters typed later would be written.
@@ -141,6 +127,7 @@ class PathLine(Input):
         Binding("up", "app.move(-1)", "Previous", show=False),
         Binding("down", "app.move(1)", "Next", show=False),
         Binding("enter", "app.run", "Open"),
+        Binding("escape", "app.go_back", "Back"),  # if there is something to go back to
         Binding("escape", "app.leave", "Quit"),
     ]
     OWN: ClassVar[dict[str, str]] = {b.key: b.action for b in BINDINGS if isinstance(b, Binding)}
@@ -157,26 +144,17 @@ class ChooseDataset(App[Dataset]):
 
     TITLE = "lazylerobot"
     ENABLE_COMMAND_PALETTE = False
-    CSS = """
-    #said {
-        height: auto; max-height: 50%; padding: 0 1; background: $background;
-        overflow-x: hidden; scrollbar-size: 0 0;
-    }
-    #line { height: 1; padding: 0 1; }
-    #prompt { width: auto; color: $accent; }
-    PathLine { width: 1fr; background: $background; }
-    #choices {
-        height: 1fr; border: none; padding: 0 1; background: $background;
-        text-wrap: nowrap; text-overflow: ellipsis;
-    }
-    """
+    CSS = CSS
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("ctrl+q,ctrl+c", "quit", "Quit", show=False, priority=True)
     ]
 
-    def __init__(self, place: Place, here: PurePosixPath) -> None:
+    def __init__(self, place: Place, here: PurePosixPath, can_go_back: bool = False) -> None:
         super().__init__()
         self.place, self.here = place, here
+        self.can_go_back = can_go_back
+        """Whether there is a screen before this one, on which another computer can be chosen."""
+        self.went_back = False
         self.said = RichLog(id="said", wrap=True, min_width=1)
         self.prompt = Static(id="prompt", markup=False)
         self.line = PathLine(compact=True, placeholder="path/to/dataset")
@@ -218,7 +196,8 @@ class ChooseDataset(App[Dataset]):
 
     def _go(self, path: PurePosixPath) -> None:
         self.here = path
-        self.prompt.update(f"{shortened(path, self._home)} > ")
+        where = f"{self.place.name}:" if self.place.name else ""
+        self.prompt.update(f"{where}{shortened(path, self._home)} > ")
 
     def _write(self, text: str) -> None:
         self.line.value = text
@@ -382,7 +361,14 @@ class ChooseDataset(App[Dataset]):
         elif self.line.value:
             self._write("")
         else:
+            self.went_back = self.can_go_back
             self.exit()
+
+    def action_go_back(self) -> None:
+        self.action_leave()
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        return self.can_go_back if action == "go_back" else True
 
 
 def _option(folder: Folder) -> Option:

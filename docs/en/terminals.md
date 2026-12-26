@@ -15,15 +15,47 @@ place of the cameras, it does not work there.
 
 ## Over SSH
 
-Log in and start lazylerobot on the machine that has the dataset. There is no port to forward, and
-nothing to install on your side but the terminal.
+There are two ways. In both, there is no port to forward and no server to start.
+
+### From your own computer { #from-here }
+
+Start lazylerobot where you sit, without a path. It first asks on which computer the dataset is:
+
+```bash
+lazylerobot
+```
+
+![This computer, and those that ssh knows](images/computers.png)
+
+The names are those in `~/.ssh/config`; write to find one, or write something else that ssh
+understands, such as `user@host`. If ssh needs a password or a passphrase, it asks for it as usual.
+Then [look for the dataset](get-started.md#choose) on that computer. You can also name it at once:
+
+```bash
+lazylerobot robot-pc:path/to/dataset
+lazylerobot robot-pc:                   # begin to look around there
+```
+
+Only the videos of the episode you look at are sent, as they are in the dataset, and shown by your
+own computer. So moving pictures have their full quality on slow connections, too, and going back
+costs nothing. The videos are only kept in memory, and are gone when you quit.
+
+Saving, and everything else that is done with a dataset, happens on the computer that has it. For
+that, lazylerobot has to be [installed there](get-started.md#install-it) as well, with LeRobot, and
+in a version that fits to yours. To look at datasets, nothing is needed there. If the connection
+breaks while you save, the dataset is as it was; only if it breaks in the very last moment, you are
+told to have a look. Your marks are remembered on your own computer.
+
+### On the other computer
+
+Log in and start lazylerobot there. Nothing has to be installed on your side but the terminal.
 
 ```bash
 ssh robot-pc
 lazylerobot path/to/dataset
 ```
 
-Pictures are sent through the connection, so how fast they move depends on it. Frames it has no time
+In such a shell it does not ask for a computer. Pictures are sent through the terminal, so how fast they move depends on it. Frames it has no time
 for are skipped, and the position always follows real time. lazylerobot measures the connection, and
 gives moving pictures as many colours and as high a resolution as it can carry smoothly, but never
 less than half the resolution. This is also how another episode appears first. When you stop, the

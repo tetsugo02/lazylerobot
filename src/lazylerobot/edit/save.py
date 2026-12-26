@@ -26,10 +26,11 @@ from lazylerobot.edit.trim import (
     unused_frames,
 )
 from lazylerobot.edit.verify import CheckFailed, verify
-from lazylerobot.edit.worker import Cancelled, SaveError, Task
+from lazylerobot.edit.worker import LEFTOVERS, Cancelled, SaveError, Task, Unsure
 from lazylerobot.plugins import PLUGINS, KeptEpisode
+from lazylerobot.remote.files import RemotePath
 
-__all__ = ["Cancelled", "SaveError", "SaveResult", "SaveTask", "save"]
+__all__ = ["Cancelled", "SaveError", "SaveResult", "SaveTask", "Unsure", "save"]
 
 Report = Callable[[str], None]
 
@@ -395,15 +396,17 @@ class SaveTask:
         log: Path,
         operation: ops.Operation | None = None,
     ) -> None:
-        scratch = scratch_path((target or root).expanduser().resolve())
+        scratch = None  # another computer knows better where things are, and cleans up itself
+        if not isinstance(root, RemotePath):
+            scratch = scratch_path((target or root).expanduser().resolve())
+        self._root = root
         request = {
-            "root": str(root),
             "target": None if target is None else str(target),
             "edits": edits_to_json(edits),
             "operation": None if operation is None else ops.to_json(operation),
-            "scratch": str(scratch),
+            "scratch": None if scratch is None else str(scratch),
         }
-        self._task = Task("save", request, log, scratch)
+        self._task = Task("save", root, request, log, scratch)
 
     def cancel(self) -> bool:
         return self._task.cancel()
@@ -414,11 +417,11 @@ class SaveTask:
             if "progress" in message:
                 yield str(message["progress"])
             elif "done" in message:
-                done = message["done"]
+                done, path = message["done"], self._root.with_segments
                 yield SaveResult(
-                    Path(done["path"]),
-                    Path(done["backup"]) if done["backup"] else None,
-                    tuple(Part(Path(p), e, f) for p, e, f in done["parts"]),
+                    path(done["path"]),
+                    path(done["backup"]) if done["backup"] else None,
+                    tuple(Part(path(p), e, f) for p, e, f in done["parts"]),
                     done["not_carried_over"],
                     done["unused_frames"],
                 )
@@ -428,14 +431,17 @@ def perform(
     request: Mapping[str, Any], report: Report, wait_for_go: Callable[[], None]
 ) -> dict[str, Any]:
     """What the child process does."""
-    target, operation = request["target"], request["operation"]
+    root, operation = Path(request["root"]), request["operation"]
+    target = Path(request["target"]).expanduser() if request["target"] else None
+    scratch = request["scratch"]
+    LEFTOVERS.append(Path(scratch) if scratch else scratch_path((target or root).resolve()))
     result = save(
-        Path(request["root"]),
+        root,
         edits_from_json(request["edits"]),
-        Path(target) if target else None,
+        target,
         report,
         None if operation is None else ops.from_json(operation),
-        Path(request["scratch"]),
+        LEFTOVERS[-1],
         wait_for_go,
     )
     return {

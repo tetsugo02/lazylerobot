@@ -54,7 +54,9 @@ format. LeRobot records to `~/.cache/huggingface/lerobot/` unless told otherwise
 
 ### Or look for it first { #choose }
 
-Without a path, lazylerobot starts with a screen on which you can look around and choose a dataset:
+Without a path, lazylerobot starts with a screen on which you can look around and choose a dataset.
+Before that, it asks whether it is on this computer or on [another one](terminals.md#from-here), unless
+you have logged in with ssh:
 
 ```bash
 lazylerobot
@@ -70,11 +72,11 @@ lazylerobot
 | `pwd` | say where you are |
 
 ++tab++ completes a name. ++up++ and ++down++ move through the list, and ++enter++ takes the marked line.
-Spaces need no quotes. ++esc++ clears the line, and quits when it is empty. There are no other
+Spaces need no quotes. ++esc++ clears the line, and leaves when it is empty. There are no other
 commands, so you cannot change or delete anything here.
 
-When you have seen enough of a dataset, ++q++ brings you back here to open another one. ++ctrl+c++
-quits. After `lazylerobot path/to/dataset`, ++q++ quits as well.
+When you have seen enough of a dataset, ++q++ brings you back here to open another one, and ++esc++
+from here to the choice of a computer. ++ctrl+c++ quits. After `lazylerobot path/to/dataset`, ++q++ quits as well.
 
 ## The screen
 

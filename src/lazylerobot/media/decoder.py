@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import threading
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -15,10 +16,15 @@ from PIL import Image
 
 from lazylerobot.dataset.reader import Dataset, Episode, VideoSlice
 from lazylerobot.media.kitty import Colours
+from lazylerobot.remote.files import BLOCK, Part, RemotePath, readable
 
 RGB = npt.NDArray[np.uint8]
 Size = tuple[int, int]
 """Width and height in pixels."""
+
+STAY = 0.3
+"""Seconds after which an episode is not only passed by. Then all of it is fetched, if it is on
+another computer."""
 
 
 class FrameSource(Protocol):
@@ -35,7 +41,7 @@ class VideoSource:
 
     def __init__(self, video: VideoSlice, fps: float) -> None:
         self._video, self._fps = video, fps
-        self._container = av.open(str(video.path))
+        self._container = av.open(readable(video.path))
         self._stream = self._container.streams.video[0]
         # Decoding several frames at once would hold back the first one until all are begun,
         # and here it is mostly the first one that is waited for.
@@ -71,6 +77,25 @@ class VideoSource:
             if picture.time is not None and picture.time > wanted - half:
                 break
         return self._last
+
+    def part(self) -> Part | None:
+        """In which part of its file the episode is, if that is on another computer."""
+        path = self._video.path
+        if not isinstance(path, RemotePath):
+            return None
+        half = 0.5 / self._fps
+        with av.open(readable(path)) as container:
+            stream = container.streams.video[0]
+            base = stream.time_base
+            assert base is not None
+            container.seek(max(0, int((self._video.start - half) / base)), stream=stream)
+            first = next((p.pos for p in container.demux(stream) if p.pos is not None), 0)
+            last, after = path.stat().st_size, int((self._video.end - half) / base)
+            # Without a frame there, seeking would go through the whole file.
+            if stream.duration is not None and after < (stream.start_time or 0) + stream.duration:
+                container.seek(after, stream=stream, backward=False, any_frame=True)
+                last = next((p.pos for p in container.demux(stream) if p.pos is not None), last)
+        return Part(str(path), first // BLOCK, max(first, last - 1) // BLOCK)
 
     def close(self) -> None:
         self._container.close()
@@ -118,6 +143,9 @@ class Decoder:
         self._sources: dict[str, FrameSource] = {}
         self._episode = -1
         self._next: FrameRequest | None = None
+        self._files = dataset.root.files if isinstance(dataset.root, RemotePath) else None
+        self._passing = False
+        """Whether the episode has only just been opened."""
         self._stopped = False
         self._wake = threading.Condition()
         self._thread = threading.Thread(target=self._run, name="decoder", daemon=True)
@@ -132,16 +160,23 @@ class Decoder:
         with self._wake:
             self._stopped = True
             self._wake.notify()
+        if self._files is not None:
+            self._files.fetch(None)
 
     def _run(self) -> None:
         while True:
             with self._wake:
-                self._wake.wait_for(lambda: self._stopped or self._next is not None)
+                self._wake.wait_for(
+                    lambda: self._stopped or self._next is not None,
+                    timeout=STAY if self._passing else None,
+                )
                 if self._stopped:
                     break
                 request, self._next = self._next, None
             if request is not None:
                 self._deliver(self._decode(request))
+            elif self._passing:
+                self._fetch_all()
         self._close()
 
     def _close(self) -> None:
@@ -153,16 +188,33 @@ class Decoder:
         if request.episode != self._episode:
             self._close()
             self._episode = request.episode
+            if self._files is not None:
+                self._files.fetch(None)  # no more of the last one: this one comes first
+                self._passing = True
         pictures: dict[str, RGB] = {}
         errors: dict[str, str] = {}
-        for key, size in request.sizes.items():
+
+        def read(key: str) -> None:
             try:
                 if key not in self._sources:
                     self._sources[key] = self._open(request.episode, key)
-                pictures[key] = self._sources[key].read(request.frame, size)
+                pictures[key] = self._sources[key].read(request.frame, request.sizes[key])
             except Exception as error:  # a broken video must not stop the others
                 errors[key] = str(error) or type(error).__name__
-        return FrameSet(request, pictures, errors)
+
+        if self._files is None:
+            for key in request.sizes:
+                read(key)
+        else:  # it is mostly waiting, and that can be done for all of them at once
+            with ThreadPoolExecutor(max(1, len(request.sizes))) as threads:
+                list(threads.map(read, request.sizes))
+        return FrameSet(request, {k: pictures[k] for k in request.sizes if k in pictures}, errors)
+
+    def _fetch_all(self) -> None:
+        self._passing = False
+        videos = [source for source in self._sources.values() if isinstance(source, VideoSource)]
+        if self._files is not None:
+            self._files.fetch(lambda: [p for video in videos if (p := video.part()) is not None])
 
     def _open(self, index: int, key: str) -> FrameSource:
         episode = self._dataset.episodes[index]

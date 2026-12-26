@@ -26,15 +26,18 @@ from lazylerobot.dataset.reader import Channel, Dataset, DatasetError, FloatArra
 from lazylerobot.edit import save as saving
 from lazylerobot.edit.filter import EpisodeTable
 from lazylerobot.edit.operations import Merge, Operation, Split, episode_ranges
-from lazylerobot.edit.save import size_on_disk
-from lazylerobot.edit.session import SIDES, EditSession, EpisodeEdit, Flags, Side, state_dir
-from lazylerobot.edit.trim import unused_frames
+from lazylerobot.edit.session import SIDES, EditSession, EpisodeEdit, Flags, Side
+from lazylerobot.edit.surroundings import LOG, Surroundings, look_around
 from lazylerobot.edit.upload import Upload, UploadTask
+from lazylerobot.edit.worker import INSTALL
 from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
 from lazylerobot.media.kitty import through_tmux
 from lazylerobot.media.pacing import SHARP, Pacer
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.plugins import labels_of
+from lazylerobot.remote.files import RemotePath, address_of
+from lazylerobot.remote.place import open_dataset
+from lazylerobot.tui.background import in_background
 from lazylerobot.tui.dialogs import (
     ChannelDialog,
     ConfirmDialog,
@@ -86,8 +89,6 @@ SETTLE = 0.15
 when that takes long, since whatever comes next has to wait for it."""
 LONGEST_SETTLE = 0.5
 
-
-LOG = state_dir() / "save.log"
 
 FLAG = "bold magenta"
 LABEL = "bold cyan"
@@ -197,6 +198,8 @@ class LazyLeRobot(App[None]):
         self._moved = 0.0
         self._sharp = True
         """Whether the last request was for full resolution."""
+        self._around: Surroundings | None = None
+        """What another computer has said about itself."""
 
     def _session(self) -> EditSession:
         lengths = [episode.length for episode in self.dataset.episodes]
@@ -230,6 +233,12 @@ class LazyLeRobot(App[None]):
             self._decoder.stop()
 
     # --- what is shown
+
+    @property
+    def host(self) -> str:
+        """The computer that the dataset is on; empty for this one."""
+        root = self.dataset.root
+        return root.files.host if isinstance(root, RemotePath) else ""
 
     @property
     def edit(self) -> EpisodeEdit:
@@ -272,6 +281,7 @@ class LazyLeRobot(App[None]):
         dataset, total = self.dataset, len(self.dataset.episodes)
         self.overview.update(
             f"{dataset.name}\n"
+            + (f"on {self.host}\n" if self.host else "")
             + (
                 f"{len(episodes)} of {total} episodes"
                 if condition
@@ -325,13 +335,33 @@ class LazyLeRobot(App[None]):
         self._request(sharp=False)
 
     def _load_curves(self) -> None:
+        if self.host:
+            self.curves.set_curves([])  # those of the last episode would be wrong
+            self._fetch_curves()
+            return
         episode = self.dataset.episodes[self.episode]
         try:
             columns = self.dataset.read_columns(episode, [c.feature for c in self.chosen])
         except (DatasetError, OSError) as error:
             self.notify(str(error), severity="error")
             self.curves.set_curves([])
-            return
+        else:
+            self._show_curves(columns)
+
+    @work(exclusive=True, group="curves")
+    async def _fetch_curves(self) -> None:
+        """Those of an episode on another computer, unless it is only passed by."""
+        await asyncio.sleep(SETTLE)
+        dataset, episode = self.dataset, self.dataset.episodes[self.episode]
+        keys = [channel.feature for channel in self.chosen]
+        try:
+            columns = await in_background(partial(dataset.read_columns, episode, keys))
+        except (DatasetError, OSError) as error:
+            self.notify(str(error), severity="error")
+        else:
+            self._show_curves(columns)
+
+    def _show_curves(self, columns: Mapping[str, FloatArray]) -> None:
         curves = []
         for channel in self.chosen:
             values = columns[channel.feature][:, channel.dim]
@@ -731,56 +761,81 @@ class LazyLeRobot(App[None]):
         }
         return ", ".join(f"{n} {what}" for what, n in counts.items() if n)
 
-    def _can_save(self) -> bool:
+    async def _look_around(self) -> Surroundings | None:
+        """What is known of the computer that has the dataset. If that is another one and does
+        not say, the user is told why."""
+        if not self.host:
+            return Surroundings(self.dataset.root)
+        if self._around is None:
+            dataset = self.dataset
+            try:
+                around = await in_background(partial(look_around, dataset.root))
+            except (saving.SaveError, OSError) as error:
+                self.push_screen(MessageDialog(str(error)))
+                return None
+            if dataset is not self.dataset:
+                return None
+            self._around = around
+        return self._around
+
+    async def _where_to_save(self) -> Surroundings | None:
+        """The same, if LeRobot is there."""
+        around = await self._look_around()
+        if around is None or around.can_save:
+            return around
+        hint = backend.INSTALL_HINT
+        if around.host:
+            hint = f"Saving needs LeRobot on {around.host}. There, run\n\n{INSTALL}"
+        self.push_screen(MessageDialog(hint))
+        return None
+
+    def _has_marks(self) -> bool:
         self._pause()
         if not self.session.dirty:
             self.notify("Nothing to save")
-            return False
-        if not backend.is_available():
-            self.push_screen(MessageDialog(backend.INSTALL_HINT))
-            return False
-        return True
+        return self.session.dirty
 
     @work
     async def action_save(self) -> None:
-        if not self._can_save():
+        if not self._has_marks() or (around := await self._where_to_save()) is None:
             return
-        root = self.dataset.root
-        if not saving.is_replaceable(root):
+        root = address_of(self.dataset.root)
+        if not around.is_replaceable:
             self.push_screen(MessageDialog(f"{root}\ncannot be replaced. Use w (save as)."))
             return
         text = f"Replace {root}?\n\n{self._summary()}{self._notes()}\n\n"
         if any(edit.deleted for edit in self.session.edits.values()):
             text += "Later episodes get new numbers: check what refers to them.\n"
-        text += f"The original is moved to {saving.backup_path(root).parent}"
+        text += f"The original is moved to {around.backups}"
         if await self.push_screen_wait(ConfirmDialog(text, "Save")):
             self._save(None)
 
     @work
     async def action_save_as(self) -> None:
-        if not self._can_save():
+        if not self._has_marks() or await self._where_to_save() is None:
             return
         root = self.dataset.root
+        where = f" on {self.host}" if self.host else ""
         answer = await self.push_screen_wait(
             TextDialog(
-                f"Save as ({self._summary()}){self._notes()}",
+                f"Save as{where} ({self._summary()}){self._notes()}",
                 f"{root.parent / root.name}_edited",
             )
         )
         if answer is not None:
-            self._save(Path(answer).expanduser())
+            self._save(root.with_segments(answer) if self.host else Path(answer).expanduser())
 
     def _save(self, target: Path | None, operation: Operation | None = None) -> None:
         edits = dict(self.session.edits)
         task = saving.SaveTask(self.dataset.root, edits, target, LOG, operation)
-        title = f"Writing {target or self.dataset.root}"
+        title = f"Writing {address_of(target or self.dataset.root)}"
         self._start_task(task, ProgressDialog(title, task.cancel), partial(self._saved, operation))
 
     def _start_task(
         self,
         task: saving.SaveTask | UploadTask,
         dialog: ProgressDialog,
-        finished: Callable[[str | saving.SaveResult], None],
+        finished: Callable[[str | saving.SaveResult], object],
     ) -> None:
         """Run a task, show its steps, and hand what it yields last to ``finished``."""
         self._pause()
@@ -793,7 +848,7 @@ class LazyLeRobot(App[None]):
         self,
         task: saving.SaveTask | UploadTask,
         dialog: ProgressDialog,
-        finished: Callable[[str | saving.SaveResult], None],
+        finished: Callable[[str | saving.SaveResult], object],
     ) -> None:
         last: str | saving.SaveResult = ""
         try:
@@ -802,6 +857,8 @@ class LazyLeRobot(App[None]):
                     self.call_from_thread(dialog.add, last)
         except saving.Cancelled:
             self.call_from_thread(self._stopped, dialog, None)
+        except saving.Unsure as error:
+            self.call_from_thread(self._stopped, dialog, str(error), True)
         except (saving.SaveError, OSError, ValueError) as error:
             self.call_from_thread(self._stopped, dialog, str(error))
         else:
@@ -810,8 +867,11 @@ class LazyLeRobot(App[None]):
         finally:
             self._task_running = None
 
-    def _stopped(self, dialog: ProgressDialog, error: str | None) -> None:
+    def _stopped(self, dialog: ProgressDialog, error: str | None, unsure: bool = False) -> None:
         dialog.dismiss(None)
+        if unsure:
+            self.push_screen(MessageDialog(f"It is not known whether it is saved.\n\n{error}"))
+            return
         if error is None and isinstance(self._task_running, UploadTask):
             self.notify("Cancelled. Part of it may be on the Hub already.")
         elif error is None:
@@ -821,9 +881,22 @@ class LazyLeRobot(App[None]):
         else:
             self.push_screen(MessageDialog(f"Not saved. The dataset is as it was.\n\n{error}"))
 
-    def _saved(self, operation: Operation | None, result: str | saving.SaveResult) -> None:
+    async def _reopen(self, path: Path) -> Dataset:
+        """What has been saved. From another computer it has to be fetched first."""
+        if not self.host:
+            return Dataset.open(path)
+        dialog = ProgressDialog(f"Opening {address_of(path)}", lambda: False)
+        self.push_screen(dialog)
+        try:
+            return await in_background(partial(open_dataset, path))
+        finally:
+            dialog.dismiss(None)
+
+    @work
+    async def _saved(self, operation: Operation | None, result: str | saving.SaveResult) -> None:
         assert isinstance(result, saving.SaveResult)
-        text = f"Saved {result.path}\n"
+        self._around = None  # there is another dataset nearby now, or this one is another
+        text = f"Saved {address_of(result.path)}\n"
         if isinstance(operation, Split):
             for part in result.parts:
                 text += f"  {part.path.name}: {part.episodes} episodes, {part.frames} frames\n"
@@ -839,11 +912,16 @@ class LazyLeRobot(App[None]):
                 # The marks are part of the dataset now. The flags are still to be looked at.
                 flags = {new: self.session.flags_of(old) for old, new in numbers.items()}
                 self.session.clear()
-            self.open_dataset(result.path, flags, [] if isinstance(operation, Merge) else shown)
+            try:
+                dataset = await self._reopen(result.path)
+            except (DatasetError, OSError) as error:
+                self.push_screen(MessageDialog(f"{text}\n\nIt cannot be opened: {error}"))
+                return
+            self.show_dataset(dataset, flags, [] if isinstance(operation, Merge) else shown)
         if result.unused_frames:
             text += (
                 f"\n\nWARNING: {result.unused_frames} trimmed frames are still in the videos.\n"
-                f"They are not built as expected; see {LOG}"
+                f"They are not built as expected; see {self._log_name}"
             )
         if result.backup is not None:
             text += f"\n\nThe original is in\n{result.backup}"
@@ -851,13 +929,17 @@ class LazyLeRobot(App[None]):
             text += "\n\nNot part of the new dataset:\n" + "\n".join(result.not_carried_over)
         self.push_screen(MessageDialog(text))
 
-    def open_dataset(
+    @property
+    def _log_name(self) -> str:
+        return f"{LOG.name} on {self.host}" if self.host else str(LOG)
+
+    def show_dataset(
         self,
-        path: Path,
+        dataset: Dataset,
         flags: Mapping[int, Flags] | None = None,
         shown: list[int] | None = None,
     ) -> None:
-        self.dataset = Dataset.open(path)
+        self.dataset = dataset
         self.session = self._session()
         if flags:
             self.session.restore_flags(flags)
@@ -875,14 +957,16 @@ class LazyLeRobot(App[None]):
         self._pause()
         choice = await self.push_screen_wait(ToolMenu(tools_for(self.dataset)))
         if choice == "info":
-            self.push_screen(MessageDialog(describe(self.dataset)))
+            if (around := await self._look_around()) is not None:
+                self.push_screen(MessageDialog(describe(self.dataset, around)))
         elif choice == "upload":
             self.action_upload()
         elif choice is not None:
-            if not backend.is_available():
-                self.push_screen(MessageDialog(backend.INSTALL_HINT))
+            if (around := await self._where_to_save()) is None:
                 return
-            dialog = DIALOGS[choice](self.dataset, self._kept(), self.session.dirty)
+            if choice == "unused" and (await self._unused_frames(around)) is None:
+                return
+            dialog = DIALOGS[choice](self.dataset, self._kept(), self.session.dirty, around)
             shown = sorted(self._places.keys() & set(self._kept()))
             if isinstance(dialog, SplitDialog) and self.condition and shown:
                 dialog.parts = f"selected {' '.join(episode_ranges(shown))}"
@@ -917,8 +1001,7 @@ class LazyLeRobot(App[None]):
 
     @work
     async def action_upload(self) -> None:
-        if not backend.is_available():
-            self.push_screen(MessageDialog(backend.INSTALL_HINT))
+        if (around := await self._where_to_save()) is None:
             return
         if self.session.dirty:
             self.push_screen(
@@ -927,29 +1010,27 @@ class LazyLeRobot(App[None]):
             return
         self.notify("Asking the Hugging Face Hub who you are ...")
         try:
-            account = await asyncio.to_thread(backend.hub_account)
+            account = await asyncio.to_thread(around.hub_account)
         except Exception as error:  # no connection, or the login is no longer good
             self.push_screen(MessageDialog(f"The Hugging Face Hub does not let you in.\n\n{error}"))
             return
         if account is None:
+            where = f" on {self.host}" if self.host else ""
             self.push_screen(
-                MessageDialog("Log in to the Hugging Face Hub first:\n\nhf auth login")
+                MessageDialog(f"Log in to the Hugging Face Hub{where} first:\n\nhf auth login")
             )
             return
         upload = await self.push_screen_wait(UploadDialog(account, self.dataset.name))
         if upload is None:
             return
         try:
-            found = await asyncio.to_thread(backend.hub_visibility, upload.repo_id)
+            found = await asyncio.to_thread(around.hub_visibility, upload.repo_id)
         except Exception as error:
             self.push_screen(MessageDialog(f"Not uploaded.\n\n{error}"))
             return
-        try:
-            unused = await asyncio.to_thread(unused_frames, self.dataset)
-        except (OSError, ValueError) as error:  # not only a warning is at stake: the file is broken
-            self.push_screen(MessageDialog(f"Not uploaded.\n\n{error}"))
-            return
-        text = self._upload_text(upload, found, unused)
+        if (unused := await self._unused_frames(around)) is None:
+            return  # not only a warning is at stake: a file is broken
+        text = self._upload_text(upload, found, unused, around.size)
         if await self.push_screen_wait(ConfirmDialog(text, "Upload")):
             task = UploadTask(self.dataset.root, upload, LOG)
             dialog = ProgressDialog(f"Uploading to {upload.address}", task.cancel)
@@ -958,10 +1039,17 @@ class LazyLeRobot(App[None]):
     def _uploaded(self, upload: Upload, _: str | saving.SaveResult) -> None:
         self.push_screen(MessageDialog(f"Uploaded to\n{upload.address}"))
 
-    def _upload_text(self, upload: Upload, found: str | None, unused: int) -> str:
-        size = megabytes(size_on_disk(self.dataset.root))
+    async def _unused_frames(self, around: Surroundings) -> int | None:
+        """How many frames belong to no episode. None if the user had to be told why not."""
+        try:
+            return await asyncio.to_thread(lambda: around.unused_frames)
+        except (saving.SaveError, OSError, ValueError) as error:
+            self.push_screen(MessageDialog(f"The videos cannot be read.\n\n{error}"))
+            return None
+
+    def _upload_text(self, upload: Upload, found: str | None, unused: int, size: int) -> str:
         visible = "private" if upload.private else "PUBLIC: everyone can see and download it"
-        text = f"Upload {self.dataset.name} ({size}) to\n{upload.address}?\n\n"
+        text = f"Upload {self.dataset.name} ({megabytes(size)}) to\n{upload.address}?\n\n"
         if found is not None:
             text += f"It exists already and is {found}. That stays so.\n"
             text += "Files of the same name are replaced, its page too; others stay."
