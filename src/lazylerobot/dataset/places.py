@@ -1,0 +1,72 @@
+"""Look around in the folders of a computer, to find a dataset."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Protocol
+
+from lazylerobot.dataset.reader import INFO, Dataset
+
+
+@dataclass(frozen=True)
+class Folder:
+    name: str
+    is_dataset: bool
+
+
+class Place(Protocol):
+    """Somewhere with folders. All paths are absolute. Each call can take long."""
+
+    def home(self) -> PurePosixPath: ...
+
+    def folders(self, path: PurePosixPath) -> list[Folder]:
+        """The folders in a folder, by name. Raises OSError when it cannot be read."""
+        ...
+
+    def find(self, path: PurePosixPath) -> Folder | None:
+        """The folder at a path, if there is one."""
+        ...
+
+    def open(self, path: PurePosixPath) -> Dataset: ...
+
+
+class ThisComputer:
+    def home(self) -> PurePosixPath:
+        return PurePosixPath(Path.home())
+
+    def here(self) -> PurePosixPath:
+        """Where the program was started. A shell also knows by which links it got there."""
+        shown = os.environ.get("PWD", "")
+        try:
+            if os.path.isabs(shown) and os.path.samefile(shown, os.curdir):
+                return PurePosixPath(shown)
+            return PurePosixPath(os.getcwd())
+        except OSError:  # it has been removed
+            return self.home()
+
+    def folders(self, path: PurePosixPath) -> list[Folder]:
+        with os.scandir(path) as entries:
+            names = [entry.name for entry in entries if _leads_to_folder(entry)]
+        return [
+            Folder(name, _is_dataset(path / name))
+            for name in sorted(names, key=lambda name: (name.lower(), name))
+        ]
+
+    def find(self, path: PurePosixPath) -> Folder | None:
+        return Folder(path.name, _is_dataset(path)) if os.path.isdir(path) else None
+
+    def open(self, path: PurePosixPath) -> Dataset:
+        return Dataset.open(Path(path))
+
+
+def _leads_to_folder(entry: os.DirEntry[str]) -> bool:
+    try:
+        return entry.is_dir()
+    except OSError:  # a link to where one may not look
+        return False
+
+
+def _is_dataset(path: PurePosixPath) -> bool:
+    return os.path.isfile(path / INFO)

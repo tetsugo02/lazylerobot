@@ -52,6 +52,32 @@ lazylerobot path/to/dataset
 Name the directory that holds `meta/`, `data/` and `videos/`. The dataset has to be in the v3.0
 format. LeRobot records to `~/.cache/huggingface/lerobot/` unless told otherwise.
 
+### Or look for it first { #choose }
+
+Without a path, lazylerobot starts with a screen on which you can look around and choose a dataset:
+
+```bash
+lazylerobot
+```
+
+![Two commands, and the datasets that fit to what is written](images/open.png)
+
+| You write | It does |
+|---|---|
+| the path of a dataset | open it |
+| `cd folder`, or only the path of a folder | go there; `cd` alone goes to your home |
+| `ls` or `ls folder` | list the folders; `●` marks a dataset |
+| `pwd` | say where you are |
+
+++tab++ completes a name. ++up++ and ++down++ move through the list, and ++enter++ takes the marked line.
+Spaces need no quotes. ++esc++ clears the line, and quits when it is empty. There are no other
+commands, so you cannot change or delete anything here.
+
+When you have seen enough of a dataset, ++q++ brings you back here to open another one. ++ctrl+c++
+quits. After `lazylerobot path/to/dataset`, ++q++ quits as well.
+
+## The screen
+
 ![The screen: episodes on the left, two cameras, the curves and the bar](images/screen.png)
 
 | Part | Shows |

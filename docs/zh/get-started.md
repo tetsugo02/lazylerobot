@@ -46,6 +46,29 @@ lazylerobot path/to/dataset
 
 指定包含 `meta/`、`data/` 和 `videos/` 的目录。数据集必须是 v3.0 格式。如果没有另外指定，LeRobot 会录制到 `~/.cache/huggingface/lerobot/`。
 
+### 启动后再查找 { #choose }
+
+不带路径启动时，会先显示一个用来查找和选择数据集的界面：
+
+```bash
+lazylerobot
+```
+
+![两条命令，以及与输入相符的数据集](images/open.png)
+
+| 输入 | 作用 |
+|---|---|
+| 数据集的路径 | 打开它 |
+| `cd folder`，或只输入文件夹的路径 | 进入该文件夹；只输入 `cd` 则回到主目录 |
+| `ls`、`ls folder` | 列出文件夹；`●` 表示数据集 |
+| `pwd` | 显示当前位置 |
+
+按 ++tab++ 补全名称。用 ++up++ ++down++ 在列表中移动，按 ++enter++ 选择当前行。名称中的空格不需要引号。按 ++esc++ 清空输入；如果没有输入，则退出。这里没有其他命令，因此不会更改或删除任何东西。
+
+看完一个数据集后，按 ++q++ 回到这个界面，可以打开另一个。按 ++ctrl+c++ 退出。如果用 `lazylerobot path/to/dataset` 启动，++q++ 也会直接退出。
+
+## 界面
+
 ![界面：左侧是 episode 列表，右侧是两个相机、曲线和进度条](images/screen.png)
 
 | 位置 | 显示内容 |
