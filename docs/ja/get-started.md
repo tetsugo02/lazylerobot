@@ -46,6 +46,29 @@ lazylerobot path/to/dataset
 
 `meta/`，`data/`，`videos/` が入っている directory を指定します．dataset は v3.0 形式に限ります．LeRobot は，指定がなければ `~/.cache/huggingface/lerobot/` に記録します．
 
+### 起動してから探す { #choose }
+
+path を付けずに起動すると，dataset を探して選ぶ画面から始まります．
+
+```bash
+lazylerobot
+```
+
+![2つの command と，入力に合う dataset の一覧](images/open.png)
+
+| 入力 | 動作 |
+|---|---|
+| dataset の path | 開く |
+| `cd folder`，または folder の path だけ | 移動する．`cd` だけなら home に移動する |
+| `ls`，`ls folder` | folder を並べる．`●` が dataset |
+| `pwd` | 今の場所を表示する |
+
+++tab++ で名前を補完します．++up++ ++down++ で一覧の中を動き，++enter++ で選んだ行に決めます．空白を含む名前も，そのまま入力できます．++esc++ は入力を消し，空なら終了します．使える command はこれだけなので，ここで何かを変えたり消したりすることはありません．
+
+dataset を見終わったら，++q++ でこの画面に戻り，別の dataset を開けます．++ctrl+c++ で終了します．`lazylerobot path/to/dataset` と起動したときは，++q++ でも終了します．
+
+## 画面
+
 ![画面：左に episode の一覧，右に2つの camera と curve とバー](images/screen.png)
 
 | 場所 | 表示するもの |

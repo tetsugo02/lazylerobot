@@ -56,6 +56,8 @@ lazylerobot path/to/dataset
 
 `path/to/dataset` には，`meta/` が入っている directory を指定します．dataset は v3.0 形式に限ります．見ることと，編集の印を付けることだけなら，`[lerobot]` は要りません．
 
+path を付けずに `lazylerobot` だけで起動すると，`cd`，`ls`，`pwd` と `tab` の補完で dataset を探してから開けます．
+
 ## キー操作
 
 | キー | 動作 |
@@ -72,7 +74,7 @@ lazylerobot path/to/dataset
 | `c` | 表示する curve を選ぶ（`a`：全部 / なし） |
 | `u` | 取り消し |
 | `ctrl+s` / `w` | 保存 / 名前を付けて保存 |
-| `?` / `q` | help / 終了 |
+| `?` / `q` | help / 終了（path なしで起動したときは，別の dataset を選ぶ） |
 
 mouse では，curve かバーの上の段を drag すると episode の中を移動し，下の段の黄色い端を drag すると trim します．
 

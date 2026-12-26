@@ -120,4 +120,5 @@ curve の縦の範囲は，episode の中での最小と最大に合わせます
 | ++w++ | [名前を付けて保存](saving.md)：新しい dataset を作る |
 | ++m++ | dataset 全体の [tool](tools.md) |
 | ++question-mark++ | help |
-| ++q++ または ++ctrl+c++ | 終了 |
+| ++q++ | 終了．path なしで起動したときは，[別の dataset を選ぶ画面](get-started.md#choose)に戻る |
+| ++ctrl+c++ | 終了 |

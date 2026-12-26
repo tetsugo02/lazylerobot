@@ -146,4 +146,5 @@ forgotten when you save or quit.
 | ++w++ | [save as](saving.md): write a new dataset |
 | ++m++ | [tools](tools.md) for the whole dataset |
 | ++question-mark++ | help |
-| ++q++ or ++ctrl+c++ | quit |
+| ++q++ | quit, or [choose another dataset](get-started.md#choose) if you started without a path |
+| ++ctrl+c++ | quit |

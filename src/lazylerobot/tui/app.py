@@ -140,6 +140,7 @@ class LazyLeRobot(App[None]):
         Binding("w", "save_as", "Save as"),
         Binding("m", "tools", "Tools"),
         Binding("question_mark", "help", "Help"),
+        Binding("q", "go_back", "Back"),  # to where the dataset was chosen, if it was
         Binding("q", "leave", "Quit"),
         Binding("ctrl+q,ctrl+c", "leave", "Quit", show=False, priority=True),
     ]
@@ -149,9 +150,13 @@ class LazyLeRobot(App[None]):
         dataset: Dataset
         painting: Painting
 
-    def __init__(self, dataset: Dataset, terminal: Terminal) -> None:
+    def __init__(self, dataset: Dataset, terminal: Terminal, can_go_back: bool = False) -> None:
         super().__init__()
         self.dataset, self.terminal = dataset, terminal
+        self.can_go_back = can_go_back
+        """Whether there is a screen before this one, on which another dataset can be opened."""
+        self.went_back = False
+        """Whether the user has left for that screen, and not to quit."""
         self.video = VideoPanel(terminal, id="video")
         self.curves, self.bar = CurvePanel(id="curves"), ScrubBar(id="bar")
         self.status = Static(id="status")
@@ -975,15 +980,26 @@ class LazyLeRobot(App[None]):
     def action_help(self) -> None:
         self.push_screen(MessageDialog(HELP))
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        return self.can_go_back if action == "go_back" else super().check_action(action, parameters)
+
     @work
     async def action_leave(self) -> None:
+        if await self._may_leave("Quit"):
+            self.exit()
+
+    @work
+    async def action_go_back(self) -> None:
+        if await self._may_leave("Go back"):
+            self.went_back = True
+            self.exit()
+
+    async def _may_leave(self, how: str) -> bool:
         self._pause()
-        if self.session.dirty and not await self.push_screen_wait(
+        return not self.session.dirty or await self.push_screen_wait(
             ConfirmDialog(
-                f"Quit without saving?\n\n{self._summary()}\n\n"
+                f"{how} without saving?\n\n{self._summary()}\n\n"
                 "These marks are remembered for the next time.",
-                "Quit",
+                how,
             )
-        ):
-            return
-        self.exit()
+        )

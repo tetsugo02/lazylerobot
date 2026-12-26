@@ -66,6 +66,9 @@ lazylerobot path/to/dataset
 `path/to/dataset` is the directory that holds `meta/`. The dataset has to be in the v3.0 format.
 Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 
+Started as `lazylerobot`, without a path, it lets you look for a dataset first, with `cd`, `ls`, `pwd`
+and `tab`.
+
 ## Keys
 
 | Key | |
@@ -82,7 +85,7 @@ Leave `[lerobot]` out if you only want to look at datasets and mark edits.
 | `c` | choose the curves (`a`: all or none) |
 | `u` | undo |
 | `ctrl+s` / `w` | save / save as |
-| `?` / `q` | help / quit |
+| `?` / `q` | help / quit, or choose another dataset if you started without a path |
 
 With the mouse, drag on the curves or on the upper line of the bar to move through the episode,
 and drag a yellow end of the lower line to trim.
