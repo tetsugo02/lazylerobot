@@ -249,6 +249,58 @@ async def test_choosing_curves_and_a_task(dataset: Path) -> None:
         await until(lambda: app.edit.task == "fold the towel")
 
 
+async def test_flagging_and_coming_back(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("b", "j", "e", "e")  # episodes 0, 2 and 3; the last one stays open
+        assert app.episode == 3 and not app.session.dirty
+        assert app.session.flagged() == [(0, "start"), (2, "end"), (3, "end")]
+        assert str(app._episode_line(0)).startswith("   0   b ")
+        assert "bad end" in str(app.status.render())
+        await pilot.press("n")
+        assert (app.episode, app.frame) == (3, 49)
+        await pilot.press("n")  # around to the first
+        assert (app.episode, app.frame) == (0, 0)
+        await pilot.press("right", "right", "i", "n")
+        assert (app.episode, app.frame) == (2, 29)
+        await pilot.press("N")
+        assert (app.episode, app.frame) == (3, 49)  # the flag of episode 0 is settled
+        await pilot.press("e")
+        assert app.episode == 3 and app.session.flagged() == [(2, "end")]
+        await pilot.press("u", "u")
+        assert app.episode == 0 and app.session.flags_of(0) == {"start"}
+
+
+async def test_dragging_an_end_settles_its_flag(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("b", "k", "e", "k")
+        assert app.session.flags_of(0) == {"start", "end"}
+        width = app.query_one(ScrubBar).size.width
+        await drag(pilot, ScrubBar, (0, 1), (width // 4, 1))
+        assert app.session.flags_of(0) == {"end"}
+        await pilot.press("u")
+        assert app.session.flags_of(0) == {"start", "end"} and not app.session.dirty
+
+
+async def test_cutting_the_start_of_many_episodes(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("b", "j", "j", "b", "k", "greater_than_sign", "right", "right")
+        assert (app.episode, app.frame) == (2, 12)
+        await pilot.press("I")
+        await until(lambda: bool(app.screen.query(Input)))
+        field = app.screen.query_one(Input)
+        assert field.value == "12"
+        field.value = "none"
+        await pilot.press("enter")
+        assert app.screen.query(Input)  # it is asked again
+        field.value = "8"
+        await pilot.press("enter")
+        await until(lambda: app.session.dirty)
+        assert app.session.edits == {0: EpisodeEdit(start=8), 3: EpisodeEdit(start=8)}
+        assert not app.session.flags
+        await pilot.press("u")
+        assert len(app.session.flagged()) == 2
+
+
 async def test_without_lerobot_saving_says_what_to_install(
     dataset: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -269,6 +321,19 @@ async def test_saving_in_place(dataset: Path) -> None:
         assert not app.session.dirty
         assert [e.length for e in app.dataset.episodes] == [30, 30, 50]
     assert len(list((dataset.parent / "_backup").iterdir())) == 1
+
+
+@pytest.mark.skipif(not backend.is_available(), reason="needs LeRobot")
+async def test_flags_follow_their_episodes_when_saving(dataset: Path) -> None:
+    async with running(dataset) as (app, pilot):
+        await pilot.press("d", "j", "j", "e", "ctrl+s")
+        await until(lambda: isinstance(app.screen, ConfirmDialog))
+        text = str(app.screen.query_one(Static).render())
+        assert "1 episode is still flagged" in text
+        await pilot.press("y")
+        await until(lambda: isinstance(app.screen, MessageDialog), 60)
+        assert app.session.flagged() == [(1, "end")] and not app.session.dirty
+        assert "e " in str(app._episode_line(1))[7:10]
 
 
 @pytest.mark.skipif(not backend.is_available(), reason="needs LeRobot")
