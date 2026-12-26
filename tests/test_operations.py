@@ -150,7 +150,8 @@ def test_the_check_notices_videos_that_were_encoded_a_frame_late(
     real = backend.reencode
     monkeypatch.setattr(backend, "reencode", late)
     edits = {i: EpisodeEdit(end=n - 5) for i, n in enumerate(LENGTHS)}  # room at the end
-    with pytest.raises(saving.SaveError, match="off by a frame"):
+    # With a file for each episode, nothing is behind the last frame that could be shown.
+    with pytest.raises(saving.SaveError, match=r"off by a frame|beyond the end of its video"):
         saving.save(dataset, edits, tmp_path / "late", operation=ops.Reencode(encoder))
 
 
@@ -485,6 +486,7 @@ def test_operations_survive_the_way_to_the_other_process() -> None:
         ops.Reencode(ops.Encoder("h264", None, 5, "slow"), 3),
         ops.ImagesToVideo(),
         ops.RecomputeStats(True, 20, ("left",), 2),
+        ops.RemoveUnusedFrames(),
     ]
     for operation in operations:
         assert ops.from_json(json.loads(json.dumps(ops.to_json(operation)))) == operation

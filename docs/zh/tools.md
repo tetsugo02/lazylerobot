@@ -10,6 +10,7 @@
 | [重新编码视频](#encode) | `reencode_videos` | 新的数据集，或替换原数据集 |
 | [把图像转换为视频](#encode) | `convert_image_to_video` | 新的数据集 |
 | [重新计算统计信息](#statistics) | `recompute_stats` | 新的数据集，或替换原数据集 |
+| [从视频中移除被剪掉的帧](#unused) | | 新的数据集，或替换原数据集 |
 | 数据集信息 | `info` | |
 | [上传](#upload) | `--push_to_hub` | |
 
@@ -69,6 +70,10 @@
 
 只有在使用 `use_relative_actions` 训练时，才选择 “for actions relative to the state”。chunk size 必须与策略一致。
 
+## 从视频中移除被剪掉的帧 { #unused }
+
+[保存](saving.md#trimmed-frames)时，被剪掉的帧会从视频文件中移除。lazylerobot 0.2.1 及更早版本会把它们留在文件里，任何拿到数据集的人都能看到。这个工具用来清理以前裁剪过的数据集，并显示还有多少这样的帧。
+
 ## 上传 { #upload }
 
 使用你已登录的账号，把数据集上传到 [Hugging Face Hub](https://huggingface.co/datasets)。如果还没有登录，请先登录：
@@ -81,5 +86,6 @@ hf auth login
 - 只上传 `data/`、`videos/` 和 `meta/`，不会上传目录中的其他文件。
 - 如果同名的数据集已经存在，同名文件会被替换，其他文件会保留，公开或私有的设置不变。LeRobot 会重新生成它的说明页面。
 - 许可证默认使用 LeRobot 的默认值 `apache-2.0`。如果不合适，请修改。
+- 如果视频中还有[被剪掉的帧](#unused)，上传前会提示。
 
 发送之前会再次确认。一旦公开并被他人下载，就无法收回了。

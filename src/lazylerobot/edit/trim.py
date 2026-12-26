@@ -1,13 +1,15 @@
-"""Trim episodes of a v3.0 dataset in place, without re-encoding video.
+"""Trim episodes of a v3.0 dataset in place.
 
 An episode is a run of rows in a shared parquet file and a time window in shared video
-files. Trimming drops rows and narrows the window; no video byte changes.
+files. Trimming drops rows and narrows the window. The frames outside of it are still in the
+video then, for everyone to see who gets the file: ``remove_unused_frames`` takes them out.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+import sys
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +18,8 @@ import numpy.typing as npt
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from lazylerobot.dataset.reader import EPISODES_DIR, INFO, STATS
+from lazylerobot.dataset.reader import EPISODES_DIR, INFO, STATS, Dataset
+from lazylerobot.media import cut
 
 Stats = dict[str, dict[str, npt.NDArray[Any]]]
 FeatureStats = Callable[[npt.NDArray[Any]], dict[str, npt.NDArray[Any]]]
@@ -130,6 +133,94 @@ def trim_dataset(
     plain = {k: {s: np.asarray(v).tolist() for s, v in e.items()} for k, e in merged.items()}
     _replace(root / STATS, lambda target: _write_json(target, plain))
     return True
+
+
+def used_frames(dataset: Dataset) -> dict[Path, list[cut.Range]]:
+    """The frames of each video file that belong to an episode."""
+    used: dict[Path, list[cut.Range]] = {}
+    for episode in dataset.episodes:
+        for video in episode.videos.values():
+            begin = round(video.start * dataset.fps)
+            used.setdefault(video.path, []).append((begin, begin + episode.length))
+    return {path: cut.join(ranges) for path, ranges in used.items()}
+
+
+def _length(ranges: Iterable[cut.Range]) -> int:
+    return sum(end - begin for begin, end in ranges)
+
+
+def unused_frames(dataset: Dataset) -> int:
+    """How many frames the videos have that belong to no episode, such as trimmed ones."""
+    used = used_frames(dataset)
+    unused = sum(max(0, cut.count_frames(path) - _length(used[path])) for path in used)
+    return unused + sum(cut.count_frames(path) for path in _strays(dataset, used))
+
+
+def _strays(dataset: Dataset, used: Mapping[Path, object]) -> list[Path]:
+    """Video files of the cameras in which no episode is."""
+    cameras = [key for key, feature in dataset.features.items() if feature.dtype == "video"]
+    files = [p for key in cameras for p in (dataset.root / "videos" / key).rglob("*.mp4")]
+    return sorted(path for path in files if path not in used)
+
+
+def remove_unused_frames(root: Path, encoder_for: Callable[[Mapping[str, Any]], Any]) -> int:
+    """Take the frames that belong to no episode out of the video files, in place.
+
+    ``encoder_for`` gives the encoder for a feature of ``info.json``: the few frames around a
+    cut may have to be encoded again. Returns how many frames had to be left in, because their
+    file is not built as expected.
+    """
+    dataset = Dataset.open(root)
+    used = used_frames(dataset)
+    for path in _strays(dataset, used):
+        path.unlink()
+    camera_of = {v.path: key for e in dataset.episodes for key, v in e.videos.items()}
+    moved: dict[Path, list[cut.Range]] = {}
+    left = 0
+    for path, ranges in used.items():
+        unused = cut.count_frames(path) - _length(ranges)
+        if unused <= 0:
+            continue
+        encoder = encoder_for(dataset.info["features"][camera_of[path]])
+        temporary = path.with_name(path.name + ".cutting.mp4")
+        try:
+            cut.keep_frames(path, temporary, ranges, dataset.fps, encoder)
+        except cut.CannotCut as error:
+            print(f"frames that belong to no episode are left: {error}", file=sys.stderr)
+            temporary.unlink(missing_ok=True)
+            left += unused
+            continue
+        temporary.replace(path)
+        moved[path] = ranges
+    if moved:
+        _move_windows(dataset, moved)
+    return left
+
+
+def _move_windows(dataset: Dataset, moved: Mapping[Path, Sequence[cut.Range]]) -> None:
+    """Say where the episodes are in videos of which only the given frames are left."""
+    windows: dict[str, dict[int, tuple[float, float]]] = {}
+    for episode in dataset.episodes:
+        for camera, video in episode.videos.items():
+            if video.path not in moved:
+                continue
+            old = round(video.start * dataset.fps)
+            before = [(begin, min(end, old)) for begin, end in moved[video.path] if begin < old]
+            new = _length(before)
+            window = new / dataset.fps, (new + episode.length) / dataset.fps
+            windows.setdefault(camera, {})[episode.index] = window
+    for path in sorted((dataset.root / EPISODES_DIR).glob("*/*.parquet")):
+        table = pq.read_table(path)
+        episodes = table.column("episode_index").to_pylist()
+        for camera, of_camera in windows.items():
+            for side, name in enumerate(("from_timestamp", "to_timestamp")):
+                column = f"videos/{camera}/{name}"
+                values = table.column(column).to_pylist()
+                for at, index in enumerate(episodes):
+                    if index in of_camera:
+                        values[at] = of_camera[index][side]
+                table = _set_column(table, column, np.array(values))
+        _replace(path, lambda new, table=table: pq.write_table(table, new))  # type: ignore[misc]
 
 
 def restore_episode_columns(source: Path, target: Path) -> None:

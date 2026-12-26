@@ -81,9 +81,18 @@ class RecomputeStats:
     workers: int = 0
 
 
-Operation = Merge | Split | RemoveFeatures | Reencode | ImagesToVideo | RecomputeStats
+@dataclass(frozen=True)
+class RemoveUnusedFrames:
+    """Saving does this anyway. This is for datasets that need nothing else."""
 
-IN_PLACE = (RemoveFeatures, Reencode, RecomputeStats)
+    kind: ClassVar[str] = "remove_unused_frames"
+
+
+Operation = (
+    Merge | Split | RemoveFeatures | Reencode | ImagesToVideo | RecomputeStats | RemoveUnusedFrames
+)
+
+IN_PLACE = (RemoveFeatures, Reencode, RecomputeStats, RemoveUnusedFrames)
 """These may replace the dataset; the others always make new ones."""
 
 
@@ -109,6 +118,8 @@ def from_json(raw: Mapping[str, Any]) -> Operation:
             return ImagesToVideo(Encoder(**values["encoder"]), values["workers"])
         case RecomputeStats.kind:
             return RecomputeStats(**{**values, "exclude_joints": tuple(values["exclude_joints"])})
+        case RemoveUnusedFrames.kind:
+            return RemoveUnusedFrames()
         case kind:
             raise OperationError(f"unknown operation {kind!r}")
 
@@ -263,7 +274,7 @@ def check(operation: Operation, dataset: Dataset) -> None:
                     raise OperationError(f"{name} cannot be removed: LeRobot needs it")
                 if name not in dataset.features:
                     raise OperationError(f"there is no feature {name}")
-        case Reencode():
+        case Reencode() | RemoveUnusedFrames():
             if not any(f.dtype == "video" for f in dataset.features.values()):
                 raise OperationError("this dataset has no video")
         case ImagesToVideo():

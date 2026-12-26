@@ -34,6 +34,7 @@ from lazylerobot.dataset.reader import INFO, Dataset
 from lazylerobot.edit import operations as ops
 from lazylerobot.edit.operations import OperationError
 from lazylerobot.edit.save import is_replaceable, size_on_disk
+from lazylerobot.edit.trim import unused_frames
 from lazylerobot.edit.upload import Upload
 from lazylerobot.tui.dialogs import STYLE
 
@@ -83,14 +84,16 @@ class Tool:
 
 def tools_for(dataset: Dataset) -> list[Tool]:
     kinds = {f.dtype for f in dataset.features.values() if f.is_visual}
+    no_video = _unless("video" in kinds, "no video")
     several = _unless(len(dataset.episodes) > 1, "1 episode")
     return [
         Tool("merge", "Merge with other datasets"),
         Tool("split", "Split into several datasets", several),
         Tool("remove", "Remove features"),
-        Tool("reencode", "Encode the videos again", _unless("video" in kinds, "no video")),
+        Tool("reencode", "Encode the videos again", no_video),
         Tool("convert", "Turn images into video", _unless(kinds == {"image"}, "no images")),
         Tool("stats", "Compute the statistics again"),
+        Tool("unused", "Remove trimmed frames from the videos", no_video),
         Tool("info", "About this dataset"),
         Tool("upload", "Upload to the Hugging Face Hub"),
     ]
@@ -517,6 +520,29 @@ class StatsDialog(OperationDialog):
         )
 
 
+class UnusedFramesDialog(OperationDialog):
+    TITLE_TEXT = "Remove trimmed frames from the videos"
+    HINT = (
+        "lazylerobot up to 0.2.1 left the frames that it trimmed in the video files, where\n"
+        "everyone who gets the dataset can see them. Saving takes them out now. This does it\n"
+        "for a dataset that was trimmed before."
+    )
+    SUFFIX = "_cleaned"
+    CAN_REPLACE = True
+
+    def __init__(self, dataset: Dataset, kept: Sequence[int], marked: bool) -> None:
+        super().__init__(dataset, kept, marked)
+        self._unused = unused_frames(dataset)
+
+    def operation(self) -> ops.RemoveUnusedFrames:
+        if not self._unused:
+            raise OperationError("there are none in this dataset")
+        return ops.RemoveUnusedFrames()
+
+    def outcome(self, operation: ops.Operation) -> str:
+        return f"Removes {self._unused} frames that belong to no episode."
+
+
 DIALOGS: Mapping[str, type[OperationDialog]] = {
     "merge": MergeDialog,
     "split": SplitDialog,
@@ -524,6 +550,7 @@ DIALOGS: Mapping[str, type[OperationDialog]] = {
     "reencode": ReencodeDialog,
     "convert": ConvertDialog,
     "stats": StatsDialog,
+    "unused": UnusedFramesDialog,
 }
 
 

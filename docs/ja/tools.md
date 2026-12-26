@@ -10,6 +10,7 @@
 | [動画の再 encode](#encode) | `reencode_videos` | 新しい dataset，または置き換え |
 | [画像から動画への変換](#encode) | `convert_image_to_video` | 新しい dataset |
 | [統計の再計算](#statistics) | `recompute_stats` | 新しい dataset，または置き換え |
+| [切り落とした frame を動画から除く](#unused) | | 新しい dataset，または置き換え |
 | dataset の情報 | `info` | |
 | [upload](#upload) | `--push_to_hub` | |
 
@@ -69,6 +70,10 @@ encode するたびに，画質は少し落ちます．depth map は encode し�
 
 「for actions relative to the state」は，`use_relative_actions` を使って学習するときだけ選んでください．chunk size は，方策と同じ値にします．
 
+## 切り落とした frame を動画から除く { #unused }
+
+[保存](saving.md#trimmed-frames) では，切り落とした frame を動画の file からも取り除きます．lazylerobot 0.2.1 以前では残っていて，dataset を持つ人なら誰でも見られます．この tool は，以前に trim した dataset から取り除きます．いくつ残っているかも表示します．
+
 ## upload { #upload }
 
 dataset を [Hugging Face Hub](https://huggingface.co/datasets) に upload します．login している account を使います．まだなら，先に login してください．
@@ -81,5 +86,6 @@ hf auth login
 - upload するのは `data/`，`videos/`，`meta/` だけです．directory にあるほかの file は送りません．
 - 同じ名前の dataset がすでにあると，同じ名前の file を置き換え，ほかの file は残します．公開・非公開の設定は変わりません．説明のページは，LeRobot が新しく書きます．
 - license は，LeRobot の既定の `apache-2.0` です．違う場合は変えてください．
+- 動画に [切り落とした frame](#unused) が残っていると，送る前に知らせます．
 
 送る前に，もう一度確認します．一度公開したものは，download した人の手元からは消せません．

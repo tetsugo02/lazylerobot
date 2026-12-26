@@ -15,7 +15,7 @@ uvx lazylerobot --demo
 ## What it does
 
 - **Shows** all cameras of an episode in step with its joint curves
-- **Trims** the start and the end of an episode without encoding video again
+- **Trims** the start and the end of an episode and encodes no more than a few frames again
 - **Deletes** episodes and **changes** their task, with undo
 - **Merges** and **splits** datasets, and does all else that `lerobot-edit-dataset` can do
 - **Checks** the saved dataset against the original with LeRobot, and keeps the original as a

@@ -26,6 +26,7 @@ from lazylerobot.edit import save as saving
 from lazylerobot.edit.operations import Operation, Split
 from lazylerobot.edit.save import size_on_disk
 from lazylerobot.edit.session import EditSession, EpisodeEdit, state_dir
+from lazylerobot.edit.trim import unused_frames
 from lazylerobot.edit.upload import Upload, UploadTask
 from lazylerobot.media.decoder import Decoder, FrameRequest, FrameSet
 from lazylerobot.media.pacing import SHARP, Pacer
@@ -603,6 +604,11 @@ class LazyLeRobot(App[None]):
             if operation is None or result.backup is not None:
                 self.session.clear()  # the marks are part of the dataset now
             self.open_dataset(result.path)
+        if result.unused_frames:
+            text += (
+                f"\n\nWARNING: {result.unused_frames} trimmed frames are still in the videos.\n"
+                f"They are not built as expected; see {LOG}"
+            )
         if result.backup is not None:
             text += f"\n\nThe original is in\n{result.backup}"
         if result.not_carried_over:
@@ -689,7 +695,13 @@ class LazyLeRobot(App[None]):
         except Exception as error:
             self.push_screen(MessageDialog(f"Not uploaded.\n\n{error}"))
             return
-        if await self.push_screen_wait(ConfirmDialog(self._upload_text(upload, found), "Upload")):
+        try:
+            unused = await asyncio.to_thread(unused_frames, self.dataset)
+        except (OSError, ValueError) as error:  # not only a warning is at stake: the file is broken
+            self.push_screen(MessageDialog(f"Not uploaded.\n\n{error}"))
+            return
+        text = self._upload_text(upload, found, unused)
+        if await self.push_screen_wait(ConfirmDialog(text, "Upload")):
             task = UploadTask(self.dataset.root, upload, LOG)
             dialog = ProgressDialog(f"Uploading to {upload.address}", task.cancel)
             self._start_task(task, dialog, partial(self._uploaded, upload))
@@ -697,7 +709,7 @@ class LazyLeRobot(App[None]):
     def _uploaded(self, upload: Upload, _: str | saving.SaveResult) -> None:
         self.push_screen(MessageDialog(f"Uploaded to\n{upload.address}"))
 
-    def _upload_text(self, upload: Upload, found: str | None) -> str:
+    def _upload_text(self, upload: Upload, found: str | None, unused: int) -> str:
         size = megabytes(size_on_disk(self.dataset.root))
         visible = "private" if upload.private else "PUBLIC: everyone can see and download it"
         text = f"Upload {self.dataset.name} ({size}) to\n{upload.address}?\n\n"
@@ -706,6 +718,12 @@ class LazyLeRobot(App[None]):
             text += "Files of the same name are replaced, its page too; others stay."
         else:
             text += f"It will be {visible}.\nLicense: {upload.license or 'none'}"
+        if unused:
+            text += (
+                f"\n\nWARNING: the videos have {unused} frames that belong to no episode, such as\n"
+                "trimmed ones. They would be uploaded too. To take them out first, cancel and\n"
+                "choose 'Remove trimmed frames from the videos' in the tools (m)."
+            )
         return text
 
     def action_help(self) -> None:
