@@ -6,6 +6,12 @@ with [git-cliff](https://git-cliff.org); do not edit it by hand.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.3) - 2026-12-26
+
+### Features
+
+- **tui**: look for a dataset after starting, and open one after the other ([#19](https://github.com/tetsugo02/lazylerobot/pull/19)) ([`a1a71c8`](https://github.com/tetsugo02/lazylerobot/commit/a1a71c8a9b91c114f80c99c99b52b91a55118d9f))
+
 ## [0.2.2](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.2) - 2026-12-26
 
 ### Features
