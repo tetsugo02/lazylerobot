@@ -460,7 +460,7 @@ def test_one_dataset_after_the_other(
 
     monkeypatch.setattr(ChooseDataset, "run", choose)
     monkeypatch.setattr(LazyLeRobot, "run", show)
-    assert cli._choose(Terminal("blocks")) == 0
+    assert cli._choose(ThisComputer(), Terminal("blocks")) == (0, False)
     assert began == [PurePosixPath(p) for p in ("/start", link, folders / "x")]
     assert capsys.readouterr().out == "<forget demo><forget demo-2>"
 

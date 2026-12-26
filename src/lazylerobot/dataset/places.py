@@ -17,9 +17,16 @@ class Folder:
 
 
 class Place(Protocol):
-    """Somewhere with folders. All paths are absolute. Each call can take long."""
+    """A computer with folders. All paths are absolute. Each call can take long."""
+
+    name: str
+    """How ssh knows it; empty for the computer on which the program runs."""
 
     def home(self) -> PurePosixPath: ...
+
+    def here(self) -> PurePosixPath:
+        """Where to begin to look around."""
+        ...
 
     def folders(self, path: PurePosixPath) -> list[Folder]:
         """The folders in a folder, by name. Raises OSError when it cannot be read."""
@@ -33,6 +40,8 @@ class Place(Protocol):
 
 
 class ThisComputer:
+    name = ""
+
     def home(self) -> PurePosixPath:
         return PurePosixPath(Path.home())
 

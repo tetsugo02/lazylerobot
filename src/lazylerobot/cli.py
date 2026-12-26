@@ -6,13 +6,15 @@ import argparse
 import os
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from lazylerobot import __version__
 
 if TYPE_CHECKING:
+    from lazylerobot.dataset.places import Place
     from lazylerobot.dataset.reader import Dataset
     from lazylerobot.media.terminal import Terminal
 
@@ -26,8 +28,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "dataset",
         nargs="?",
-        type=Path,
-        help="the directory that holds meta/; without it, choose one in the program",
+        help="the directory that holds meta/, on another computer as HOST:PATH; "
+        "without it, choose one in the program",
     )
     parser.add_argument("--demo", action="store_true", help="open a small synthetic dataset")
     parser.add_argument(
@@ -54,12 +56,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
     return _run(options.dataset, options.images)
 
 
-def _run(root: Path | None, images: str) -> int:
+def _run(target: str | Path | None, images: str) -> int:
     from lazylerobot.dataset.reader import Dataset, DatasetError
     from lazylerobot.media.terminal import detect
+    from lazylerobot.remote.ssh import split_address
 
+    address = split_address(target) if isinstance(target, str) else None
     try:
-        dataset = None if root is None else Dataset.open(root)
+        dataset = Dataset.open(target) if target and address is None else None
     except (DatasetError, OSError) as error:
         print(f"lazylerobot: {error}", file=sys.stderr)
         return 1
@@ -71,26 +75,93 @@ def _run(root: Path | None, images: str) -> int:
         # SSH does not pass COLORTERM on. Without it colours would be rounded, and colours
         # are what names the pictures. Textual reads it when it is imported.
         os.environ["COLORTERM"] = "truecolor"
-    return _choose(terminal) if dataset is None else _show(dataset, terminal)[0]
+    if dataset is not None:
+        return _show(dataset, terminal)[0]
+    if address is not None:
+        return _there(*address, terminal)
+    if terminal.remote:  # somebody has logged in here to use what is here
+        from lazylerobot.dataset.places import ThisComputer
+
+        return _choose(ThisComputer(), terminal)[0]
+    return _choose_host(terminal)
 
 
-def _choose(terminal: Terminal) -> int:
-    """Let the user choose a dataset, and then another one, until they have seen enough."""
+@contextmanager
+def _connected(host: str) -> Iterator[Place]:
+    """Another computer. While connecting, the terminal is that of ssh, which may ask."""
+    from lazylerobot.remote.place import OtherComputer
+    from lazylerobot.remote.ssh import Connection
+
+    print(f"Connecting to {host} ... (ctrl+c: give up)", flush=True)
+    connection = Connection(host)
+    try:
+        yield OtherComputer(connection)
+    finally:
+        connection.close()
+
+
+def _there(host: str, path: str, terminal: Terminal) -> int:
+    """What is named on the command line, on another computer: a dataset, or only the computer."""
+    from lazylerobot.dataset.reader import DatasetError
+    from lazylerobot.tui.start import resolve
+
+    try:
+        with _connected(host) as place:
+            if not path:
+                return _choose(place, terminal)[0]
+            home = place.home()
+            return _show(place.open(resolve(path, home, home)), terminal)[0]
+    except (DatasetError, OSError) as error:
+        print(f"lazylerobot: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+def _choose_host(terminal: Terminal) -> int:
+    """Let the user choose a computer, and then datasets on it."""
     from lazylerobot.dataset.places import ThisComputer
+    from lazylerobot.remote.ssh import hosts
+    from lazylerobot.tui.hosts import ChooseHost
+
+    problem = ""
+    while True:
+        screen = ChooseHost(hosts(), problem)
+        host, problem = screen.run(), ""
+        if host is None:
+            return screen.return_code or 0
+        try:
+            if host:
+                with _connected(host) as place:
+                    code, went_back = _choose(place, terminal, can_go_back=True)
+            else:
+                code, went_back = _choose(ThisComputer(), terminal, can_go_back=True)
+        except OSError as error:
+            problem, went_back = str(error), True
+        except KeyboardInterrupt:  # given up while connecting
+            went_back = True
+        if not went_back:
+            return code
+
+
+def _choose(place: Place, terminal: Terminal, can_go_back: bool = False) -> tuple[int, bool]:
+    """Let the user choose a dataset, and then another one, until they have seen enough. Also
+    says whether they want to choose another computer then."""
+    from lazylerobot.remote.files import address_of
     from lazylerobot.tui.start import ChooseDataset
 
-    place = ThisComputer()
     folder = place.here()
     while True:
-        start = ChooseDataset(place, folder)
+        start = ChooseDataset(place, folder, can_go_back)
         dataset = start.run()
         if dataset is None:
-            return start.return_code or 0
+            return start.return_code or 0, start.went_back
+        opened = address_of(dataset.root)
         code, last = _show(dataset, terminal, can_go_back=True)
         if last is None:
-            return code
+            return code, False
         # Links stay as the user knows them, unless what was saved is somewhere else.
-        folder = start.here if last == dataset.root else PurePosixPath(last.parent)
+        folder = start.here if address_of(last) == opened else PurePosixPath(last.parent)
 
 
 def _show(

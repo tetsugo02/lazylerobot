@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, get_args
 
+from lazylerobot.remote.files import address_of
+
 MIN_FRAMES = 2
 """The shortest episode that can be kept: statistics need two frames."""
 
@@ -60,7 +62,7 @@ class EditSession:
 
     @classmethod
     def for_dataset(cls, root: Path, lengths: list[int], fingerprint: str) -> EditSession:
-        digest = hashlib.sha256(str(root).encode()).hexdigest()[:12]
+        digest = hashlib.sha256(address_of(root).encode()).hexdigest()[:12]
         session = cls(lengths, path=state_dir() / f"{root.name}-{digest}.json")
         session.fingerprint = fingerprint
         session._load()

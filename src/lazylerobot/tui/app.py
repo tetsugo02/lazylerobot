@@ -35,6 +35,8 @@ from lazylerobot.media.kitty import through_tmux
 from lazylerobot.media.pacing import SHARP, Pacer
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.plugins import labels_of
+from lazylerobot.remote.files import RemotePath
+from lazylerobot.tui.background import in_background
 from lazylerobot.tui.dialogs import (
     ChannelDialog,
     ConfirmDialog,
@@ -232,6 +234,12 @@ class LazyLeRobot(App[None]):
     # --- what is shown
 
     @property
+    def host(self) -> str:
+        """The computer that the dataset is on; empty for this one."""
+        root = self.dataset.root
+        return root.files.host if isinstance(root, RemotePath) else ""
+
+    @property
     def edit(self) -> EpisodeEdit:
         return self.session.get(self.episode)
 
@@ -272,6 +280,7 @@ class LazyLeRobot(App[None]):
         dataset, total = self.dataset, len(self.dataset.episodes)
         self.overview.update(
             f"{dataset.name}\n"
+            + (f"on {self.host}\n" if self.host else "")
             + (
                 f"{len(episodes)} of {total} episodes"
                 if condition
@@ -325,13 +334,33 @@ class LazyLeRobot(App[None]):
         self._request(sharp=False)
 
     def _load_curves(self) -> None:
+        if self.host:
+            self.curves.set_curves([])  # those of the last episode would be wrong
+            self._fetch_curves()
+            return
         episode = self.dataset.episodes[self.episode]
         try:
             columns = self.dataset.read_columns(episode, [c.feature for c in self.chosen])
         except (DatasetError, OSError) as error:
             self.notify(str(error), severity="error")
             self.curves.set_curves([])
-            return
+        else:
+            self._show_curves(columns)
+
+    @work(exclusive=True, group="curves")
+    async def _fetch_curves(self) -> None:
+        """Those of an episode on another computer, unless it is only passed by."""
+        await asyncio.sleep(SETTLE)
+        dataset, episode = self.dataset, self.dataset.episodes[self.episode]
+        keys = [channel.feature for channel in self.chosen]
+        try:
+            columns = await in_background(partial(dataset.read_columns, episode, keys))
+        except (DatasetError, OSError) as error:
+            self.notify(str(error), severity="error")
+        else:
+            self._show_curves(columns)
+
+    def _show_curves(self, columns: Mapping[str, FloatArray]) -> None:
         curves = []
         for channel in self.chosen:
             values = columns[channel.feature][:, channel.dim]
@@ -731,8 +760,16 @@ class LazyLeRobot(App[None]):
         }
         return ", ".join(f"{n} {what}" for what, n in counts.items() if n)
 
+    def _is_only_for_looking(self) -> bool:
+        if self.host:
+            text = f"This dataset is on {self.host}.\nFor now, it can only be looked at from here."
+            self.push_screen(MessageDialog(text))
+        return bool(self.host)
+
     def _can_save(self) -> bool:
         self._pause()
+        if self._is_only_for_looking():
+            return False
         if not self.session.dirty:
             self.notify("Nothing to save")
             return False
@@ -873,6 +910,8 @@ class LazyLeRobot(App[None]):
     @work
     async def action_tools(self) -> None:
         self._pause()
+        if self._is_only_for_looking():
+            return
         choice = await self.push_screen_wait(ToolMenu(tools_for(self.dataset)))
         if choice == "info":
             self.push_screen(MessageDialog(describe(self.dataset)))
