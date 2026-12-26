@@ -6,6 +6,17 @@ with [git-cliff](https://git-cliff.org); do not edit it by hand.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.5) - 2026-12-26
+
+### Features
+
+- open datasets on the Hugging Face Hub with --repo-id ([#24](https://github.com/tetsugo02/lazylerobot/pull/24)) ([`2d6f70a`](https://github.com/tetsugo02/lazylerobot/commit/2d6f70ab3f4472b20fc2c657672af71ba71498b5))
+
+### Documentation
+
+- show a real robot in the demo ([#25](https://github.com/tetsugo02/lazylerobot/pull/25)) ([`7480a63`](https://github.com/tetsugo02/lazylerobot/commit/7480a638b38f1e9031b17ee3ea1a58b7605549a7))
+- say what it is for, and how it compares with LeRobot's own tools ([#23](https://github.com/tetsugo02/lazylerobot/pull/23)) ([`df292b6`](https://github.com/tetsugo02/lazylerobot/commit/df292b6fed7a26d00da9f4ea6e33b693d1bae8f2))
+
 ## [0.2.4](https://github.com/tetsugo02/lazylerobot/releases/tag/v0.2.4) - 2026-12-26
 
 ### Features
