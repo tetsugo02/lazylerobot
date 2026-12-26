@@ -17,7 +17,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from lazylerobot.remote.sftp import Attributes, Pending, Sftp
+from lazylerobot.remote.sftp import Attributes, Pending
+from lazylerobot.remote.ssh import Connection
 
 BLOCK = 32768
 """Bytes that are asked for at a time. Every server sends at least this many."""
@@ -45,8 +46,9 @@ class Part:
 class Files:
     """Safe to use from several threads."""
 
-    def __init__(self, sftp: Sftp, host: str, most: int = MOST) -> None:
-        self.sftp, self.host = sftp, host
+    def __init__(self, connection: Connection, most: int = MOST) -> None:
+        self.connection = connection
+        self.sftp, self.host = connection.sftp, connection.host
         self._most = most
         self._lock = threading.RLock()
         self._attributes: dict[str, Pending[Attributes]] = {}

@@ -97,10 +97,9 @@ IN_PLACE = (RemoveFeatures, Reencode, RecomputeStats, RemoveUnusedFrames)
 
 
 def to_json(operation: Operation) -> dict[str, Any]:
-    raw = asdict(operation)
     if isinstance(operation, Merge):
-        raw["others"] = [str(path) for path in operation.others]
-    return {"kind": operation.kind, **raw}
+        return {"kind": operation.kind, "others": [str(path) for path in operation.others]}
+    return {"kind": operation.kind, **asdict(operation)}
 
 
 def from_json(raw: Mapping[str, Any]) -> Operation:

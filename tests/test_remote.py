@@ -29,7 +29,6 @@ from lazylerobot.remote.place import OtherComputer
 from lazylerobot.remote.sftp import ConnectionLost
 from lazylerobot.remote.ssh import CannotConnect, Connection, hosts, split_address
 from lazylerobot.tui.app import LazyLeRobot
-from lazylerobot.tui.dialogs import MessageDialog
 from lazylerobot.tui.hosts import ChooseHost, fitting
 from lazylerobot.tui.start import ChooseDataset
 
@@ -42,18 +41,22 @@ SERVERS = (
 """Where OpenSSH puts the program that serves files."""
 
 
+def stand_in(path: Path, command: str) -> None:
+    """A program that is found before the real one."""
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
+    path.chmod(0o755)
+
+
 @pytest.fixture
 def far(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The home on a computer that is reached with a stand-in for ssh."""
     home = tmp_path / "far"
     home.mkdir()
-    ssh = tmp_path / "bin" / "ssh"
-    ssh.parent.mkdir()
-    ssh.write_text(
-        f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).parent}/far_ssh.py" "$@"\n'
-    )
-    ssh.chmod(0o755)
-    monkeypatch.setenv("PATH", str(ssh.parent), prepend=os.pathsep)
+    stand_in(tmp_path / "bin" / "ssh", f'"{sys.executable}" "{Path(__file__).parent}/far_ssh.py"')
+    program = "import sys; from lazylerobot.cli import main; sys.exit(main())"
+    stand_in(tmp_path / "bin" / "lazylerobot", f"\"{sys.executable}\" -c '{program}'")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"), prepend=os.pathsep)
     monkeypatch.setenv("FAR_HOME", str(home))
     monkeypatch.setenv("FAR_LOG", str(tmp_path / "log"))
     return home
@@ -195,7 +198,7 @@ def test_files_arrive_whole_and_once(far: Path, monkeypatch: pytest.MonkeyPatch,
     (far / "empty").touch()
     connection = Connection("robot-pc")
     try:
-        root = RemotePath(connection.sftp.real(".").result(), files=Files(connection.sftp, "x"))
+        root = RemotePath(connection.sftp.real(".").result(), files=Files(connection))
         with (root / "a").open() as file:
             file.seek(3 * BLOCK - 5)
             assert file.read(20) == data[3 * BLOCK - 5 :][:20]
@@ -215,7 +218,7 @@ def test_only_so_much_is_kept(far: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         (far / name).write_bytes(data)
     connection = Connection("robot-pc")
     try:
-        files = Files(connection.sftp, "robot-pc", most=4 * BLOCK)
+        files = Files(connection, most=4 * BLOCK)
         root = RemotePath(connection.sftp.real(".").result(), files=files)
         for name in "abcdabdc":
             assert (root / name).read_bytes() == contents[name]
@@ -541,10 +544,4 @@ async def test_the_screen_of_a_dataset_there(pair: tuple[Dataset, Dataset]) -> N
             app.curves._curves[0].values, expected[app.chosen[0].feature][:, app.chosen[0].dim]
         )
         await pilot.press("d")
-        for key in ("ctrl+s", "w", "m"):
-            await pilot.press(key)
-            await pilot.pause()
-            assert isinstance(app.screen, MessageDialog)
-            assert "can only be looked at" in app.screen._text
-            await pilot.press("escape")
         assert app.session.get(1).deleted

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import posixpath
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -22,7 +21,7 @@ from textual.events import Key
 from textual.widgets import Footer, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
-from lazylerobot.dataset.places import Folder, Place
+from lazylerobot.dataset.places import Folder, Place, resolve
 from lazylerobot.dataset.reader import Dataset, DatasetError
 from lazylerobot.tui.background import in_background
 
@@ -87,12 +86,6 @@ def split(path: str) -> tuple[str, str]:
     if path == "~" or path[at:] == "..":
         return f"{path}/", ""
     return path[:at], path[at:]
-
-
-def resolve(path: str, here: PurePosixPath, home: PurePosixPath) -> PurePosixPath:
-    """Where a path leads. As in a shell, ``..`` leads back out of a link by which one came."""
-    full = home / path[2:] if path == "~" or path.startswith("~/") else here / path
-    return PurePosixPath("/" + posixpath.normpath(full).lstrip("/"))
 
 
 def matching(folders: Sequence[Folder], name: str) -> list[Folder]:

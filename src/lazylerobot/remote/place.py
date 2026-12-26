@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from lazylerobot.dataset.places import Folder
 from lazylerobot.dataset.reader import EPISODES_DIR, INFO, Dataset
@@ -15,7 +15,7 @@ from lazylerobot.remote.ssh import Connection
 class OtherComputer:
     def __init__(self, connection: Connection) -> None:
         self.name = connection.host
-        self.files = Files(connection.sftp, connection.host)
+        self.files = Files(connection)
         self._sftp = connection.sftp
         self._home = PurePosixPath(self._sftp.real(".").result())
 
@@ -42,25 +42,33 @@ class OtherComputer:
         return Folder(path.name, _is_file(inside)) if _is_folder(there) else None
 
     def open(self, path: PurePosixPath) -> Dataset:
-        root = RemotePath(path, files=self.files).resolve()
-        self.files.forget(str(root))
-        self._warm(root)
-        dataset = Dataset.open(root)
-        # These are read on the screen, which must not wait for them there.
-        labels_of(dataset.root), dataset.fingerprint()
-        return dataset
+        return open_dataset(RemotePath(path, files=self.files))
 
-    def _warm(self, root: RemotePath) -> None:
-        """What describes a dataset is in many small files. All of them are needed."""
-        meta = root / "meta"
-        try:
-            found = self._sftp.folder(str(meta))
-        except ConnectionLost:
-            raise
-        except OSError:
-            return  # not a dataset: who opens it says so
-        files = [str(meta / name) for name, a in found.items() if not (a.is_folder or a.is_link)]
-        self.files.warm([*files, *map(str, (root / EPISODES_DIR).glob("*/*.parquet"))])
+
+def open_dataset(path: Path) -> Dataset:
+    """Open a dataset on any computer. On another one it is read again, as it is now."""
+    if not isinstance(path, RemotePath):
+        return Dataset.open(path)
+    root = path.resolve()
+    root.files.forget(str(root))
+    _warm(root)
+    dataset = Dataset.open(root)
+    # These are read on the screen, which must not wait for them there.
+    labels_of(dataset.root), dataset.fingerprint()
+    return dataset
+
+
+def _warm(root: RemotePath) -> None:
+    """What describes a dataset is in many small files. All of them are needed."""
+    meta = root / "meta"
+    try:
+        found = root.files.sftp.folder(str(meta))
+    except ConnectionLost:
+        raise
+    except OSError:
+        return  # not a dataset: who opens it says so
+    files = [str(meta / name) for name, a in found.items() if not (a.is_folder or a.is_link)]
+    root.files.warm([*files, *map(str, (root / EPISODES_DIR).glob("*/*.parquet"))])
 
 
 def _attributes(pending: Pending[Attributes]) -> Attributes | None:

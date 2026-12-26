@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Protocol
@@ -68,6 +69,12 @@ class ThisComputer:
 
     def open(self, path: PurePosixPath) -> Dataset:
         return Dataset.open(Path(path))
+
+
+def resolve(path: str, here: PurePosixPath, home: PurePosixPath) -> PurePosixPath:
+    """Where a path leads. As in a shell, ``..`` leads back out of a link by which one came."""
+    full = home / path[2:] if path == "~" or path.startswith("~/") else here / path
+    return PurePosixPath("/" + posixpath.normpath(full).lstrip("/"))
 
 
 def _leads_to_folder(entry: os.DirEntry[str]) -> bool:

@@ -38,6 +38,7 @@ def _parser() -> argparse.ArgumentParser:
         default="auto",
         help="how to draw pictures: sharp (kitty: Ghostty, Kitty) or as coloured blocks",
     )
+    parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
@@ -45,6 +46,10 @@ def _parser() -> argparse.ArgumentParser:
 def main(arguments: Sequence[str] | None = None) -> int:
     parser = _parser()
     options = parser.parse_args(arguments)
+    if options.worker:
+        from lazylerobot.edit.worker import serve
+
+        return serve()
     if options.demo and options.dataset is not None:
         parser.error("name a dataset or use --demo, not both")
     if options.demo:
@@ -102,8 +107,8 @@ def _connected(host: str) -> Iterator[Place]:
 
 def _there(host: str, path: str, terminal: Terminal) -> int:
     """What is named on the command line, on another computer: a dataset, or only the computer."""
+    from lazylerobot.dataset.places import resolve
     from lazylerobot.dataset.reader import DatasetError
-    from lazylerobot.tui.start import resolve
 
     try:
         with _connected(host) as place:

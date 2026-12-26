@@ -18,17 +18,16 @@ from lazylerobot.dataset.reader import Dataset
 from lazylerobot.edit import operations as ops
 from lazylerobot.edit import upload as uploading
 from lazylerobot.edit.session import EpisodeEdit
+from lazylerobot.edit.surroundings import CODECS, Surroundings, available_codecs
 from lazylerobot.tui.app import LazyLeRobot
 from lazylerobot.tui.dialogs import ConfirmDialog, MessageDialog, ProgressDialog
 from lazylerobot.tui.tools import (
-    CODECS,
     MergeDialog,
     RemoveFeaturesDialog,
     SplitDialog,
     StatsDialog,
     UnusedFramesDialog,
     UploadDialog,
-    available_codecs,
     describe,
     tools_for,
 )
@@ -181,7 +180,7 @@ async def test_nothing_to_remove(dataset: Path, monkeypatch: pytest.MonkeyPatch)
         await choose(app, pilot, "unused", UnusedFramesDialog)
         assert "there are none" in outcome(app)
         await pilot.press("escape")
-        monkeypatch.setattr("lazylerobot.tui.tools.unused_frames", lambda _: 34)
+        monkeypatch.setattr("lazylerobot.edit.trim.unused_frames", lambda _: 34)
         await choose(app, pilot, "unused", UnusedFramesDialog)
         assert "Removes 34 frames" in outcome(app)
 
@@ -191,7 +190,7 @@ def test_which_tools_fit(dataset: Path) -> None:
     reasons = {tool.key: tool.why_not for tool in tools_for(opened)}
     assert reasons["convert"] == "no images"
     assert not any(reason for key, reason in reasons.items() if key != "convert")
-    text = describe(opened)
+    text = describe(opened, Surroundings(opened.root))
     for part in ("180 at 30 fps, 6s", "observation.images.front", "h264", "pick up the cube"):
         assert part in text
 
@@ -270,7 +269,7 @@ async def test_uploading_is_private_and_asks_first(dataset: Path, hub: dict[str,
 async def test_uploading_warns_of_trimmed_frames(
     dataset: Path, hub: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("lazylerobot.tui.app.unused_frames", lambda _: 34)
+    monkeypatch.setattr("lazylerobot.edit.trim.unused_frames", lambda _: 34)
     async with running(dataset) as (app, pilot):
         await choose(app, pilot, "upload", UploadDialog)
         await pilot.click("#continue")

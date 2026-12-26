@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import ClassVar
 
-import av
 from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.containers import Horizontal, Vertical
@@ -30,34 +28,14 @@ from textual.widgets import (
 from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 
-from lazylerobot.dataset.reader import INFO, Dataset
+from lazylerobot.dataset.reader import Dataset
 from lazylerobot.edit import operations as ops
 from lazylerobot.edit.operations import OperationError
-from lazylerobot.edit.save import is_replaceable, size_on_disk
 from lazylerobot.edit.session import Side
-from lazylerobot.edit.trim import unused_frames
+from lazylerobot.edit.surroundings import Surroundings, read_info
 from lazylerobot.edit.upload import Upload
+from lazylerobot.remote.files import address_of
 from lazylerobot.tui.dialogs import STYLE
-
-CODECS = {
-    "libsvtav1": "AV1 (libsvtav1), LeRobot's default",
-    "h264": "H.264, fast to decode",
-    "hevc": "HEVC (H.265)",
-    "libaom-av1": "AV1 (libaom), slow",
-    "h264_videotoolbox": "H.264 on Apple hardware",
-    "hevc_videotoolbox": "HEVC on Apple hardware",
-}
-
-
-def available_codecs() -> dict[str, str]:
-    found = {}
-    for name, label in CODECS.items():
-        try:
-            av.codec.Codec(name, "w")
-        except ValueError:
-            continue
-        found[name] = label
-    return found
 
 
 def duration(seconds: float) -> str:
@@ -164,10 +142,12 @@ class OperationDialog(ModalScreen[Order | None]):
     """
     )
 
-    def __init__(self, dataset: Dataset, kept: Sequence[int], marked: bool) -> None:
+    def __init__(
+        self, dataset: Dataset, kept: Sequence[int], marked: bool, around: Surroundings
+    ) -> None:
         """``kept`` are the episodes that are not marked for deletion."""
         super().__init__()
-        self.dataset, self.kept, self.marked = dataset, kept, marked
+        self.dataset, self.kept, self.marked, self.around = dataset, kept, marked, around
 
     def fields(self) -> Iterable[Widget]:
         return ()
@@ -185,7 +165,7 @@ class OperationDialog(ModalScreen[Order | None]):
             if self.HINT:
                 yield Static(self.HINT, markup=False)
             yield from self.fields()
-            if self.CAN_REPLACE and is_replaceable(self.dataset.root):
+            if self.CAN_REPLACE and self.around.is_replaceable:
                 yield Checkbox("replace this dataset (the original goes to _backup/)", id="replace")
             root = self.dataset.root
             yield self.row("write to", Input(f"{root}{self.SUFFIX}", id="target"))
@@ -209,6 +189,8 @@ class OperationDialog(ModalScreen[Order | None]):
         text = self.query_one("#target", Input).value.strip()
         if not text:
             raise OperationError("say where to write the new dataset")
+        if self.around.host:  # there, it is looked at when the work begins
+            return Order(operation, self.dataset.root.with_segments(text))
         target = Path(text).expanduser()
         if target.exists():
             raise OperationError(f"{target} already exists")
@@ -282,9 +264,11 @@ class MergeDialog(OperationDialog):
     HINT = "They are added after this one, in the order you choose them."
     SUFFIX = "_merged"
 
-    def __init__(self, dataset: Dataset, kept: Sequence[int], marked: bool) -> None:
-        super().__init__(dataset, kept, marked)
-        self._found = nearby(dataset)
+    def __init__(
+        self, dataset: Dataset, kept: Sequence[int], marked: bool, around: Surroundings
+    ) -> None:
+        super().__init__(dataset, kept, marked, around)
+        self._found = dict(around.nearby)
         self._chosen: list[Path] = []
 
     def fields(self) -> Iterable[Widget]:
@@ -314,7 +298,11 @@ class MergeDialog(OperationDialog):
         if event.input.id != "other":
             self._start()
             return
-        path = Path(event.value.strip()).expanduser().resolve()
+        try:
+            path = self.around.path(event.value.strip())
+        except OSError as error:
+            self.notify(str(error), severity="error")
+            return
         if path == self.dataset.root or path in self._found:
             self.notify("It is in the list already" if path in self._found else "That is this one")
             return
@@ -336,25 +324,6 @@ class MergeDialog(OperationDialog):
         episodes = len(self.kept) + sum(self._found[p]["total_episodes"] for p in self._chosen)
         names = " + ".join([self.dataset.name, *(path.name for path in self._chosen)])
         return f"{names}\n{episodes} episodes"
-
-
-def read_info(root: Path) -> dict[str, Any] | None:
-    try:
-        info: dict[str, Any] = json.loads((root / INFO).read_text())
-    except (OSError, ValueError):
-        return None
-    return info if info.get("total_episodes") and "features" in info else None
-
-
-def nearby(dataset: Dataset) -> dict[Path, dict[str, Any]]:
-    """The datasets in the same directory."""
-    found = {}
-    for path in sorted(dataset.root.parent.iterdir()):
-        if path != dataset.root and not path.name.startswith("."):
-            info = read_info(path)
-            if info is not None:
-                found[path] = info
-    return found
 
 
 class SplitDialog(OperationDialog):
@@ -415,10 +384,7 @@ class RemoveFeaturesDialog(OperationDialog):
 
     def outcome(self, operation: ops.Operation) -> str:
         assert isinstance(operation, ops.RemoveFeatures)
-        sizes = [
-            sum(f.stat().st_size for f in (self.dataset.root / "videos" / name).rglob("*.mp4"))
-            for name in operation.names
-        ]
+        sizes = [self.around.video_sizes.get(name, 0) for name in operation.names]
         text = f"Removes {', '.join(operation.names)}"
         return text + (f"\nand {megabytes(sum(sizes))} of video" if sum(sizes) else "")
 
@@ -427,7 +393,7 @@ class EncodingDialog(OperationDialog):
     """The fields for encoding video."""
 
     def fields(self) -> Iterable[Widget]:
-        codecs = available_codecs()
+        codecs = self.around.codecs
         default = ops.Encoder()
         yield self.row(
             "codec",
@@ -527,9 +493,11 @@ class UnusedFramesDialog(OperationDialog):
     SUFFIX = "_cleaned"
     CAN_REPLACE = True
 
-    def __init__(self, dataset: Dataset, kept: Sequence[int], marked: bool) -> None:
-        super().__init__(dataset, kept, marked)
-        self._unused = unused_frames(dataset)
+    def __init__(
+        self, dataset: Dataset, kept: Sequence[int], marked: bool, around: Surroundings
+    ) -> None:
+        super().__init__(dataset, kept, marked, around)
+        self._unused = around.unused_frames
 
     def operation(self) -> ops.RemoveUnusedFrames:
         if not self._unused:
@@ -707,16 +675,16 @@ class UploadDialog(ModalScreen[Upload | None]):
 # --- about the dataset
 
 
-def describe(dataset: Dataset) -> str:
+def describe(dataset: Dataset, around: Surroundings) -> str:
     frames, info = dataset.total_frames, dataset.info
     count = len(dataset.episodes)
     rows = [
-        ("path", str(dataset.root)),
+        ("path", address_of(dataset.root)),
         ("format", str(info.get("codebase_version"))),
         ("robot", str(info.get("robot_type"))),
         ("episodes", f"{count}, {duration(frames / dataset.fps / count)} each on average"),
         ("frames", f"{frames} at {dataset.fps:g} fps, {duration(frames / dataset.fps)}"),
-        ("size", megabytes(size_on_disk(dataset.root))),
+        ("size", megabytes(around.size)),
     ]
     lines = [f"{name:<10}{value}" for name, value in rows]
     lines += ["", "Tasks"]

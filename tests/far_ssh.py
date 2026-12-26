@@ -6,14 +6,18 @@ one in here does, which writes what is read to FAR_LOG and sends at most FAR_MOS
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import os
 import signal
 import stat
 import struct
+import subprocess
 import sys
+import threading
 from pathlib import Path
+from typing import IO
 
 HOME = os.environ["FAR_HOME"]
 
@@ -53,8 +57,29 @@ def main(arguments: list[str]) -> int:
             os.chdir(HOME)
             os.execv(server, [server, "-R"])
         return serve()
-    os.chdir(HOME)
-    os.execvpe("sh", ["sh", "-c", " ".join(rest[1:])], {**os.environ, "HOME": HOME})
+    there = {**os.environ, "HOME": HOME, "SHELL": "/bin/sh"}
+    if host == "bare":  # lazylerobot is not installed there
+        there["PATH"] = "/usr/bin:/bin"
+    return run(["sh", "-c", " ".join(rest[1:])], there)
+
+
+def run(command: list[str], environment: dict[str, str]) -> int:
+    """As sshd does it: in a session of its own, which hears of it when this process ends."""
+    pipe = subprocess.PIPE
+    process = subprocess.Popen(
+        command, stdin=pipe, stdout=pipe, env=environment, cwd=HOME, start_new_session=True
+    )
+    assert process.stdin is not None and process.stdout is not None
+
+    def pass_on(source: int, sink: IO[bytes]) -> None:
+        with contextlib.suppress(OSError), sink:
+            while data := os.read(source, 65536):
+                sink.write(data)
+                sink.flush()
+
+    threading.Thread(target=pass_on, args=(0, process.stdin), daemon=True).start()
+    pass_on(process.stdout.fileno(), sys.stdout.buffer)
+    return process.wait()
 
 
 def serve() -> int:

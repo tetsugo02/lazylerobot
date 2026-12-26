@@ -105,7 +105,7 @@ async def test_what_is_done_to_all_episodes_says_so(dataset: Path) -> None:
         await pilot.press("b", "b")  # 0 and 1
         assert "n shows them" in app._notes() and "filter" not in app._notes()
         await filter_by(app, pilot, STACK)
-        text = app._upload_text(Upload("me/towels"), None, 0)
+        text = app._upload_text(Upload("me/towels"), None, 0, 1000)
         assert "2 episodes are still flagged" in text and "the filter hides some" in text
         assert "this is about all 4 episodes" in text
 

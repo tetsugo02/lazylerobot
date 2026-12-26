@@ -18,7 +18,7 @@ from textual.pilot import Pilot
 from textual.widgets import OptionList
 
 from lazylerobot import cli
-from lazylerobot.dataset.places import Folder, ThisComputer
+from lazylerobot.dataset.places import Folder, ThisComputer, resolve
 from lazylerobot.dataset.reader import INFO, Dataset
 from lazylerobot.media.terminal import Terminal
 from lazylerobot.tui.app import LazyLeRobot
@@ -29,7 +29,6 @@ from lazylerobot.tui.start import (
     ChooseDataset,
     Line,
     matching,
-    resolve,
     shared_beginning,
     shortened,
     split,
