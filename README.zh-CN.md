@@ -44,14 +44,14 @@
 
 LeRobot 自带了处理数据集的工具。lazylerobot 让你在同一个界面里边看边改：
 
-| | 观看画面 | 删除 | 边看边裁剪 | 通过 SSH 访问的数据集 |
+| | 观看画面 | 删除 | 边看边裁剪 | 通过 SSH |
 |---|---|---|---|---|
 | [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ 每次启动只看一个 episode | – | – | 需要开放端口，或复制文件 |
-| [网页版 visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ Hub 上的数据集 | 只做标记，命令要自己运行 | – | – |
+| [网页版 visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ Hub 上的数据集 | 只做标记 | – | – |
 | [`lerobot-edit-dataset`](https://huggingface.co/docs/lerobot/using_dataset_tools) | – | ✓ 按编号指定 | – | ✓ |
 | **lazylerobot** | ✓ | ✓ | ✓ | ✓ |
 
-以上是 LeRobot 0.7.1 时的情况。有些事更适合用官方工具：网页版 visualizer 可以用 3D 回放机器人并分析动作，`lerobot-edit-dataset` 适合在脚本中批量处理。lazylerobot 删除 episode 时，用的也是 LeRobot 自己的函数。
+以上是 LeRobot 0.7.1 时的情况。网页版 visualizer 会给出删除已标记 episode 的命令，需要自己运行。有些事更适合用官方工具：网页版 visualizer 可以用 3D 回放机器人并分析动作，`lerobot-edit-dataset` 适合在脚本中批量处理。lazylerobot 删除 episode 时，用的也是 LeRobot 自己的函数。
 
 ## 快速开始
 

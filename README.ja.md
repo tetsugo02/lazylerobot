@@ -44,14 +44,14 @@
 
 LeRobot にも，dataset のための tool があります．lazylerobot では，見ることと編集することを同じ画面でできます．
 
-| | 映像を見る | 削除 | 見ながら trim | SSH 先の dataset |
+| | 映像を見る | 削除 | 見ながら trim | SSH 越し |
 |---|---|---|---|---|
-| [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ 1回の起動で1 episode | – | – | port を開けるか，file を copy する |
-| [web の visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ Hub にある dataset | 印を付けるだけ．command は自分で実行する | – | – |
-| [`lerobot-edit-dataset`](https://huggingface.co/docs/lerobot/using_dataset_tools) | – | ✓ 番号で指定する | – | ✓ |
+| [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ 1 episode ずつ起動 | – | – | port か copy が必要 |
+| [web の visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ Hub にある dataset | 印を付けるだけ | – | – |
+| [`lerobot-edit-dataset`](https://huggingface.co/docs/lerobot/using_dataset_tools) | – | ✓ 番号で指定 | – | ✓ |
 | **lazylerobot** | ✓ | ✓ | ✓ | ✓ |
 
-LeRobot 0.7.1 の時点の比較です．公式 tool の方が向くこともあります．robot の 3D 表示や動きの分析には web の visualizer，script からの一括処理には `lerobot-edit-dataset` が便利です．lazylerobot も，episode の削除には LeRobot 自身の関数を使っています．
+LeRobot 0.7.1 の時点の比較です．web の visualizer では，印を付けた episode を削除する command が表示され，それを自分で実行します．公式 tool の方が向くこともあります．robot の 3D 表示や動きの分析には web の visualizer，script からの一括処理には `lerobot-edit-dataset` が便利です．lazylerobot も，episode の削除には LeRobot 自身の関数を使っています．
 
 ## Quick start
 

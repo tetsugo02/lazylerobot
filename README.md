@@ -53,16 +53,18 @@ the same on your own machine and over SSH.
 
 LeRobot comes with tools for its datasets. This one lets you watch and edit in the same place:
 
-| | Watch | Delete | Trim while you watch | Datasets reached by SSH |
+| | Watch | Delete | Trim while you watch | Over SSH |
 |---|---|---|---|---|
-| [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ one episode per run | – | – | open a port, or copy a file |
-| [Web visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ datasets on the Hub | flags them; you run the command | – | – |
+| [`lerobot-dataset-viz`](https://huggingface.co/docs/lerobot/using_dataset_tools) | ✓ one at a time | – | – | needs a port or a copy |
+| [Web visualizer](https://huggingface.co/spaces/lerobot/visualize_dataset) | ✓ on the Hub | flags only | – | – |
 | [`lerobot-edit-dataset`](https://huggingface.co/docs/lerobot/using_dataset_tools) | – | ✓ by number | – | ✓ |
 | **lazylerobot** | ✓ | ✓ | ✓ | ✓ |
 
-This is as of LeRobot 0.7.1. For some things the others are the better choice: the web visualizer can
-replay the robot in 3D and analyses how it moves, and `lerobot-edit-dataset` can be called from a
-script. Here, too, it is LeRobot's own functions that delete the episodes.
+This is as of LeRobot 0.7.1. `lerobot-dataset-viz` shows one episode for each start, and the web
+visualizer gives you a command that deletes what you have flagged. For some things the others are the
+better choice: the web visualizer can replay the robot in 3D and analyses how it moves, and
+`lerobot-edit-dataset` can be called from a script. Here, too, it is LeRobot's own functions that
+delete the episodes.
 
 ## Quick start
 
