@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import multiprocessing
 import os
 import shutil
 from pathlib import Path
@@ -9,6 +10,10 @@ import pytest
 from lazylerobot import demo
 
 LENGTHS = (40, 60, 30, 50)
+
+# As in lazylerobot.edit.worker: a process that is forked while there are threads can hang, and
+# once in a while the tests did.
+multiprocessing.set_start_method("spawn")
 
 
 @pytest.fixture(autouse=True)
